@@ -6,13 +6,13 @@
 
 ## Why OkDoc?
 
-Most Indian doctors run busy OPD clinics and patient chats simultaneously—juggling lab PDFs, wound photos, and follow-up questions across notebooks, clinic software, and chat threads. Typing the same update three times slows down consultations and pushes documentation to midnight.
+Most Indian OPD, tele-consult, and busy **hospital/surgical doctors** cannot keep walking back and forth between wards, OPD rooms, and the operating theatre (OT) just to check on a patient, read scattered chat threads, and type updates before heading to surgery. Typing the same update three times slows down care and pushes documentation to midnight.
 
-**OkDoc solves this with a single 20–45 second voice-first workflow:**
-1. Open the patient's case (all lab PDFs, wound photos, messages, and past notes live together).
-2. Hold **Wispr Flow** (or use the built-in voice recorder / sample dictation) and speak naturally in mixed English, Hindi, or Telugu.
-3. **Gemini AI** structures the note into editable clinical fields and generates plain-language care summaries in English, Hindi, and Telugu.
-4. Doctor reviews, edits if needed, approves, and dispatches via **Telegram**, **Email (Resend)**, **Copy**, or **Print Care Sheet**—giving the patient an instant, no-login care link.
+**OkDoc enables a complete two-way voice-first workflow:**
+1. **Patient Records Their Problem by Voice:** From their care link, the patient records their entire problem using **Wispr Flow** (or the built-in voice recorder). Both the **audio recording and transcript** are saved directly on their case alongside lab PDFs and wound photos.
+2. **Doctor Replays & Dictates Once (Even Between Wards or Before Surgery):** Without walking across the hospital, the doctor opens the case, **replays the patient's exact voice note**, holds **Wispr Flow** (or the in-app mic), and dictates their diagnosis, medicines, follow-up, and consultation window in English, Hindi, or Telugu.
+3. **AI Clinical Structuring & Segregation:** **Gemini AI** structures the note into editable clinical fields and segregates plain-language care instructions, Morning/Afternoon/Night medicine schedules, red-flag warnings, and clinic timings in **English**, **Hindi (हिन्दी)**, and **Telugu (తెలుగు)**.
+4. **One-Tap Dispatch & Patient Care Link:** Doctor reviews, approves, and sends via **Telegram**, **Email (Resend)**, **Copy**, or **Print Care Sheet**.
 
 ---
 

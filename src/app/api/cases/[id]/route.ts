@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { deleteCaseById, getCaseById, saveCase } from "@/lib/store";
-import { DispatchRecord, PatientAttachment, PatientCase, VisitNote } from "@/lib/types";
+import { DispatchRecord, PatientAttachment, PatientCase, PatientMessage, VisitNote } from "@/lib/types";
 
 export async function GET(
   _req: NextRequest,
@@ -90,6 +90,27 @@ export async function PATCH(
         attachments: [att, ...updated.attachments],
         lastActivityAt: now,
         lastPreview: `Uploaded ${att.title}`,
+      };
+    } else if (body.action === "add_patient_message" && (body.text || body.audioDataUrl)) {
+      const msg: PatientMessage = {
+        id: `msg-${Date.now()}`,
+        sender: body.sender === "doctor" ? "doctor" : "patient",
+        text: String(body.text || "Voice problem note recorded"),
+        sentAt: now,
+        channel: "portal",
+        audioDataUrl: body.audioDataUrl ? String(body.audioDataUrl) : undefined,
+        durationSec: body.durationSec ? Number(body.durationSec) : undefined,
+        language: body.language,
+        transcriptionEngine: body.transcriptionEngine,
+      };
+      updated = {
+        ...updated,
+        messages: [...updated.messages, msg],
+        status: msg.sender === "patient" ? "needs_reply" : updated.status,
+        lastActivityAt: now,
+        lastPreview: msg.audioDataUrl
+          ? `Voice problem (${msg.durationSec || 0}s): ${msg.text}`
+          : msg.text,
       };
     } else if (body.action === "log_dispatch" && body.visitId && body.channel) {
       const visitId = String(body.visitId);

@@ -264,25 +264,60 @@ export function PatientWorkspace({
 
       {/* Scrollable Clinical Timeline */}
       <div className="flex-1 overflow-y-auto okdoc-scroll p-4 sm:p-5 space-y-5">
-        {/* Patient Messages */}
+        {/* Patient Messages (Text + Replayable Patient Voice Notes) */}
         {patientCase.messages.length > 0 && (
-          <section aria-label="Patient messages" className="space-y-2">
+          <section aria-label="Patient messages" className="space-y-2.5">
             {patientCase.messages.map((msg) => (
               <div
                 key={msg.id}
-                className="rounded-2xl rounded-tl-xs bg-white dark:bg-[#0F1D21] border border-teal-900/10 dark:border-slate-800 p-4 shadow-xs max-w-2xl"
+                className="rounded-2xl rounded-tl-xs bg-white dark:bg-[#0F1D21] border border-teal-900/10 dark:border-slate-800 p-4 shadow-xs max-w-2xl space-y-2.5"
               >
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="text-xs font-semibold text-[#0F766E] dark:text-teal-300">
-                    {patientCase.name} · Patient Message
-                  </span>
-                  <span className="text-[11px] text-slate-400">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-semibold text-[#0F766E] dark:text-teal-300">
+                      {patientCase.name} ·{" "}
+                      {msg.audioDataUrl ? "Voice Problem Note" : "Patient Message"}
+                    </span>
+                    {msg.audioDataUrl && (
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                        Replayable Audio
+                        {msg.durationSec ? ` · ${msg.durationSec}s` : ""}
+                      </span>
+                    )}
+                  </div>
+                  <span
+                    suppressHydrationWarning
+                    className="text-[11px] text-slate-400"
+                  >
                     {formatTimestamp(msg.sentAt)}
                   </span>
                 </div>
+
+                {msg.audioDataUrl && (
+                  <div className="rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-700/15 p-2.5">
+                    <audio
+                      controls
+                      preload="metadata"
+                      src={msg.audioDataUrl}
+                      className="w-full h-10"
+                      aria-label={`Replay voice problem from ${patientCase.name}`}
+                    />
+                  </div>
+                )}
+
                 <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
                   {msg.text}
                 </p>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => dictationInputRef.current?.focus()}
+                    className="text-xs font-semibold text-[#0F766E] dark:text-teal-300 hover:underline inline-flex items-center gap-1"
+                  >
+                    <Mic className="w-3.5 h-3.5" /> Dictate diagnosis &amp; plan
+                  </button>
+                </div>
               </div>
             ))}
           </section>

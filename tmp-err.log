@@ -1,0 +1,7 @@
+MongoDB connection failed, using local store for 2m: Error: querySrv ECONNREFUSED _mongodb._tcp.okdoc.0k9zoub.mongodb.net
+    at ignore-listed frames {
+  errno: undefined,
+  code: 'ECONNREFUSED',
+  syscall: 'querySrv',
+  hostname: '_mongodb._tcp.okdoc.0k9zoub.mongodb.net'
+}

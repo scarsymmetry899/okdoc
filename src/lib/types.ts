@@ -104,6 +104,10 @@ export interface PatientMessage {
   text: string;
   sentAt: string;
   channel?: "whatsapp_legacy" | "telegram" | "portal";
+  audioDataUrl?: string;
+  durationSec?: number;
+  language?: Language;
+  transcriptionEngine?: string;
 }
 
 export interface PatientCase {

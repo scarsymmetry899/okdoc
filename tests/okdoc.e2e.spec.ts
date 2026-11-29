@@ -182,6 +182,42 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     await page.getByRole("button", { name: "తెలుగు" }).click();
     await expect(page.getByText("మీ మందుల సమయ పట్టిక")).toBeVisible();
 
+    // Patient submits a problem update (with recorded voice audio) from Patient Care View
+    await page.getByRole("button", { name: "English" }).click();
+    await expect(
+      page.getByText("Tell Your Doctor Your Problem by Voice")
+    ).toBeVisible();
+    await page
+      .getByPlaceholder(/Hold Wispr Flow or tap Record Voice Problem/i)
+      .fill("Swelling increased slightly near ankle since morning.");
+    await page.getByRole("button", { name: "Send to Doctor" }).click();
+    await expect(
+      page.getByText(/Sent! Your doctor can replay your voice note/i)
+    ).toBeVisible();
+
+    // Also verify audio attachment saved via POST /api/share/[token] is replayable by Doctor
+    const audioRes = await page.request.post("/api/share/ramesh-kumar-opd", {
+      data: {
+        text: "Patient recorded full symptom update before surgery check.",
+        audioDataUrl:
+          "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=",
+        durationSec: 6,
+        language: "en",
+      },
+    });
+    expect(audioRes.ok()).toBeTruthy();
+
+    await page.goto("/");
+    await expect(
+      page.getByLabel("Replay voice problem from Ramesh Kumar")
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "Patient recorded full symptom update before surgery check.",
+        { exact: true }
+      )
+    ).toBeVisible();
+
     expect(pageErrors).toEqual([]);
   });
 

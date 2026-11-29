@@ -2,19 +2,24 @@
 
 import {
   CalendarPlus,
+  CheckCircle2,
   CloudSun,
   FileText,
   Image as ImageIcon,
+  Mic,
+  MicOff,
   Moon,
   Phone,
   Printer,
+  Send,
   ShieldAlert,
   Stethoscope,
   Sun,
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { blobTo16kHzWavBase64 } from "@/lib/audio-recorder";
 import {
   downloadFollowUpIcs,
   formatTimestamp,
@@ -26,6 +31,7 @@ import {
   LocalizedMedicineGuide,
   PatientAttachment,
   PatientCase,
+  PatientMessage,
 } from "@/lib/types";
 import { AttachmentPreviewModal } from "./AttachmentModal";
 import { ThemeToggle } from "./ThemeToggle";
@@ -51,6 +57,13 @@ const UI_STRINGS: Record<
     reportsPhotos: string;
     pastNotes: string;
     noVisitYet: string;
+    voiceProblemTitle: string;
+    voiceProblemSub: string;
+    recordProblemBtn: string;
+    stopProblemBtn: string;
+    sendProblemBtn: string;
+    problemPlaceholder: string;
+    savedVoiceAck: string;
   }
 > = {
   en: {
@@ -73,6 +86,15 @@ const UI_STRINGS: Record<
     pastNotes: "Visit History",
     noVisitYet:
       "Your doctor has opened your case. Visit instructions will appear here once finalized.",
+    voiceProblemTitle: "Tell Your Doctor Your Problem by Voice",
+    voiceProblemSub:
+      "Record your symptoms or hold Wispr Flow. Your doctor can replay your exact voice before surgery or OPD and send back clear medicines & timings.",
+    recordProblemBtn: "Record Voice Problem",
+    stopProblemBtn: "Stop Recording",
+    sendProblemBtn: "Send to Doctor",
+    problemPlaceholder:
+      "Hold Wispr Flow or tap Record Voice Problem to describe how you feel…",
+    savedVoiceAck: "Sent! Your doctor can replay your voice note and reply.",
   },
   hi: {
     careSummaryLabel: "आपका व्यक्तिगत देखभाल सारांश",
@@ -94,6 +116,15 @@ const UI_STRINGS: Record<
     pastNotes: "पिछली जांच का इतिहास",
     noVisitYet:
       "आपका केस बन गया है। डॉक्टर द्वारा नोट पूरा करने पर निर्देश यहाँ दिखेंगे।",
+    voiceProblemTitle: "अपनी समस्या डॉक्टर को आवाज़ में बताएं",
+    voiceProblemSub:
+      "बोलकर रिकॉर्ड करें या Wispr Flow का उपयोग करें। डॉक्टर आपकी पूरी आवाज़ सुनकर सही दवाइयां और सलाह भेज सकेंगे।",
+    recordProblemBtn: "आवाज़ रिकॉर्ड करें",
+    stopProblemBtn: "रिकॉर्डिंग रोकें",
+    sendProblemBtn: "डॉक्टर को भेजें",
+    problemPlaceholder:
+      "बोलकर रिकॉर्ड करें या Wispr Flow से अपनी तकलीफ़ लिखें…",
+    savedVoiceAck: "भेज दिया गया! डॉक्टर आपकी आवाज़ सुनकर जवाब देंगे।",
   },
   te: {
     careSummaryLabel: "మీ వ్యక్తిగత ఆరోగ్య సారాంశం",
@@ -115,6 +146,15 @@ const UI_STRINGS: Record<
     pastNotes: "గత సందర్శన వివరాలు",
     noVisitYet:
       "మీ కేసు నమోదైంది. డాక్టర్ సూచనలు సేవ్ చేసిన వెంటనే ఇక్కడ కనిపిస్తాయి.",
+    voiceProblemTitle: "మీ సమస్యను డాక్టర్‌కు వాయిస్ ద్వారా చెప్పండి",
+    voiceProblemSub:
+      "మీ లక్షణాలను వాయిస్‌లో రికార్డ్ చేయండి లేదా Wispr Flow వాడండి. డాక్టర్ మీ వాయిస్ విని మందులు & సూచనలు పంపుతారు.",
+    recordProblemBtn: "వాయిస్ రికార్డ్ చేయండి",
+    stopProblemBtn: "రికార్డింగ్ ఆపండి",
+    sendProblemBtn: "డాక్టర్‌కు పంపండి",
+    problemPlaceholder:
+      "మీ సమస్యను రికార్డ్ చేయండి లేదా Wispr Flow తో చెప్పండి…",
+    savedVoiceAck: "పంపబడింది! డాక్టర్ మీ వాయిస్ విని సమాధానం ఇస్తారు.",
   },
 };
 
@@ -131,6 +171,27 @@ export function PatientCareView({
   const [speaking, setSpeaking] = useState(false);
   const [previewAttachment, setPreviewAttachment] =
     useState<PatientAttachment | null>(null);
+  const [messages, setMessages] = useState<PatientMessage[]>(
+    patientCase.messages
+  );
+  const [problemText, setProblemText] = useState("");
+  const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | undefined>(
+    undefined
+  );
+  const [recordedDuration, setRecordedDuration] = useState<number>(0);
+  const [transcriptionEngine, setTranscriptionEngine] = useState<
+    string | undefined
+  >(undefined);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [sendingProblem, setSendingProblem] = useState(false);
+  const [sentAck, setSentAck] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const durationRef = useRef<number>(0);
 
   const latestVisit = patientCase.visits[0] || null;
   const summary =
@@ -197,6 +258,118 @@ export function PatientCareView({
 
   const timingsText =
     latestVisit?.structured.consultTimings || patientCase.availableTimings;
+
+  const toggleRecordProblem = async () => {
+    if (isRecording) {
+      mediaRecorderRef.current?.stop();
+      if (timerRef.current) clearInterval(timerRef.current);
+      setIsRecording(false);
+      return;
+    }
+
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      setVoiceError("Microphone not supported in this browser.");
+      return;
+    }
+
+    try {
+      setVoiceError("");
+      setSentAck(false);
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunksRef.current = [];
+      const recorder = new MediaRecorder(stream);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((tr) => tr.stop());
+        const blob = new Blob(chunksRef.current, {
+          type: recorder.mimeType || "audio/webm",
+        });
+        if (blob.size < 400) return;
+
+        setIsTranscribing(true);
+        try {
+          const wavBase64 = await blobTo16kHzWavBase64(blob);
+          const audioUrl = `data:audio/wav;base64,${wavBase64}`;
+          setRecordedAudioUrl(audioUrl);
+          setRecordedDuration(durationRef.current || 1);
+
+          const res = await fetch("/api/transcribe", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              audioBase64: wavBase64,
+              mimeType: "audio/wav",
+              patientName: patientCase.name,
+              existingText: problemText,
+            }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.text) {
+              setProblemText((prev) =>
+                (prev ? prev.trim() + " " : "") + data.text.trim()
+              );
+              setTranscriptionEngine(data.engine);
+            }
+          }
+        } catch {
+          setVoiceError("Audio recorded! Tap Send to Doctor to share.");
+        } finally {
+          setIsTranscribing(false);
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      durationRef.current = 0;
+      setRecordedDuration(0);
+      recorder.start();
+      setIsRecording(true);
+      timerRef.current = setInterval(() => {
+        durationRef.current += 1;
+        setRecordedDuration(durationRef.current);
+      }, 1000);
+    } catch {
+      setVoiceError("Microphone permission denied.");
+    }
+  };
+
+  const handleSendProblem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!problemText.trim() && !recordedAudioUrl) return;
+    setSendingProblem(true);
+    setVoiceError("");
+    try {
+      const res = await fetch(`/api/share/${patientCase.shareToken}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: problemText.trim(),
+          audioDataUrl: recordedAudioUrl,
+          durationSec: recordedDuration || undefined,
+          language,
+          transcriptionEngine,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not send");
+      setMessages((prev) => [...prev, data.message]);
+      setProblemText("");
+      setRecordedAudioUrl(undefined);
+      setRecordedDuration(0);
+      setSentAck(true);
+    } catch (err) {
+      setVoiceError(err instanceof Error ? err.message : "Failed to send");
+    } finally {
+      setSendingProblem(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#F0FDFA] dark:bg-[#091315] text-[#0F172A] dark:text-slate-100 pb-14">
@@ -551,6 +724,117 @@ export function PatientCareView({
               </div>
             </div>
           )}
+          {messages.length > 0 && (
+            <div className="space-y-2.5 pt-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Your Voice &amp; Text Updates ({messages.length})
+              </p>
+              <div className="space-y-2.5">
+                {messages.map((m) => (
+                  <div
+                    key={m.id}
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-3.5 space-y-2"
+                  >
+                    {m.audioDataUrl && (
+                      <audio
+                        controls
+                        preload="metadata"
+                        src={m.audioDataUrl}
+                        className="w-full h-10"
+                      />
+                    )}
+                    <p className="text-sm text-slate-800 dark:text-slate-200">
+                      {m.text}
+                    </p>
+                    <p
+                      suppressHydrationWarning
+                      className="text-xs text-slate-500"
+                    >
+                      {formatTimestamp(m.sentAt)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Patient Voice Problem Recording Card */}
+        <section className="no-print rounded-2xl bg-white dark:bg-[#0F1D21] border border-teal-700/20 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-4">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+              {t.voiceProblemTitle}
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+              {t.voiceProblemSub}
+            </p>
+          </div>
+
+          <form onSubmit={handleSendProblem} className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={isTranscribing}
+                onClick={toggleRecordProblem}
+                className={`min-h-12 px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
+                  isRecording
+                    ? "bg-red-600 hover:bg-red-700 text-white animate-pulse"
+                    : "bg-teal-50 dark:bg-teal-950/60 text-[#0F766E] dark:text-teal-300 border border-teal-700/25 hover:bg-teal-100"
+                }`}
+              >
+                {isRecording ? (
+                  <>
+                    <MicOff className="w-4 h-4" />
+                    {t.stopProblemBtn} (0:{String(recordedDuration).padStart(2, "0")})
+                  </>
+                ) : (
+                  <>
+                    <Mic className="w-4 h-4" />
+                    {isTranscribing ? "Transcribing…" : t.recordProblemBtn}
+                  </>
+                )}
+              </button>
+
+              {recordedAudioUrl && !isRecording && (
+                <audio
+                  controls
+                  src={recordedAudioUrl}
+                  className="h-11 flex-1 min-w-[200px]"
+                />
+              )}
+            </div>
+
+            <textarea
+              rows={3}
+              value={problemText}
+              onChange={(e) => setProblemText(e.target.value)}
+              placeholder={t.problemPlaceholder}
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3 text-base text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            />
+
+            {voiceError && (
+              <p className="text-sm font-medium text-[#DC2626]">{voiceError}</p>
+            )}
+            {sentAck && (
+              <div className="rounded-xl bg-green-50 dark:bg-green-950/30 border border-green-300 p-3 flex items-center gap-2 text-sm font-semibold text-[#16A34A] dark:text-green-300">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{t.savedVoiceAck}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={
+                sendingProblem ||
+                isRecording ||
+                (!problemText.trim() && !recordedAudioUrl)
+              }
+              className="min-h-12 w-full sm:w-auto px-6 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <Send className="w-4 h-4" />
+              {sendingProblem ? "Sending…" : t.sendProblemBtn}
+            </button>
+          </form>
         </section>
       </main>
 
