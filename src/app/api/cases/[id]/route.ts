@@ -63,7 +63,9 @@ export async function PATCH(
         lastPreview:
           visitToSave.status === "sent"
             ? `Sent summary · ${visitToSave.structured.diagnosis}`
-            : `Saved ${visitToSave.status} · ${visitToSave.structured.diagnosis}`,
+            : visitToSave.status === "saved"
+            ? `Saved summary · ${visitToSave.structured.diagnosis}`
+            : `Draft note · ${visitToSave.structured.diagnosis}`,
       };
     } else if (body.action === "revert_visit_send" && body.visitId) {
       const visitId = String(body.visitId);

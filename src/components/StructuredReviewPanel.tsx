@@ -193,9 +193,9 @@ export function StructuredReviewPanel({
           <>
             {/* Chief Complaint */}
             <section
-              className={`rounded-2xl bg-white dark:bg-[#101827] p-4 shadow-card ${
+              className={`tile-card rounded-2xl p-4 ${
                 hasLowConfidence("chiefComplaint")
-                  ? "ring-2 ring-amber-400"
+                  ? "!ring-2 !ring-amber-400"
                   : ""
               }`}
             >
@@ -223,9 +223,9 @@ export function StructuredReviewPanel({
 
             {/* Diagnosis */}
             <section
-              className={`rounded-2xl bg-white dark:bg-[#101827] p-4 shadow-card ${
+              className={`tile-card rounded-2xl p-4 ${
                 hasLowConfidence("diagnosis")
-                  ? "ring-2 ring-amber-400"
+                  ? "!ring-2 !ring-amber-400"
                   : ""
               }`}
             >
@@ -252,7 +252,7 @@ export function StructuredReviewPanel({
             </section>
 
             {/* Medicines */}
-            <section className="rounded-2xl bg-white dark:bg-[#101827] p-4 shadow-card space-y-3">
+            <section className="tile-card rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Medicines ({visit.structured.medicines.length})
@@ -260,7 +260,7 @@ export function StructuredReviewPanel({
                 <button
                   type="button"
                   onClick={addMedicine}
-                  className="btn-tactile min-h-10 px-3 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#0041A8] dark:text-blue-300 text-xs font-semibold inline-flex items-center gap-1 hover:bg-blue-100 dark:hover:bg-blue-950"
+                  className="btn-tactile min-h-10 px-3 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#0041A8] dark:text-blue-300 text-xs font-semibold inline-flex items-center gap-1 hover:bg-blue-100 dark:hover:bg-blue-950 ring-1 ring-blue-200/60 dark:ring-blue-800/40"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add medicine
                 </button>
@@ -276,8 +276,8 @@ export function StructuredReviewPanel({
                       key={med.id}
                       className={`rounded-xl p-3 space-y-2.5 ${
                         needsCheck
-                          ? "ring-2 ring-amber-400 bg-amber-50/40 dark:bg-amber-950/20"
-                          : "bg-slate-50 dark:bg-slate-900/60 ring-1 ring-slate-200/70 dark:ring-slate-800"
+                          ? "ring-2 ring-amber-400 bg-amber-50/50 dark:bg-amber-950/20"
+                          : "bg-[#F8FAFC] dark:bg-slate-900/70 ring-1 ring-slate-900/6 dark:ring-white/8"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">

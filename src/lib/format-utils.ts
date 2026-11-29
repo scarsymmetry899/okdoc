@@ -41,32 +41,37 @@ export const INBOX_STATUS_META: Record<
   {
     label: string;
     edgeClass: string;
+    dotClass: string;
     badgeClass: string;
   }
 > = {
   needs_reply: {
     label: "Needs reply",
-    edgeClass: "border-l-[3px] border-l-amber-500",
+    edgeClass: "",
+    dotClass: "bg-amber-500",
     badgeClass:
-      "bg-amber-50 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200 ring-1 ring-amber-200 dark:ring-amber-800/70",
+      "bg-amber-50 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200 ring-1 ring-amber-200/80 dark:ring-amber-800/70",
   },
   draft: {
     label: "Draft",
-    edgeClass: "border-l-[3px] border-l-amber-500",
+    edgeClass: "",
+    dotClass: "bg-amber-500",
     badgeClass:
-      "bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200 ring-1 ring-amber-200 dark:ring-amber-800/70",
+      "bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200 ring-1 ring-amber-200/80 dark:ring-amber-800/70",
   },
   follow_up_today: {
     label: "Follow-up today",
-    edgeClass: "border-l-[3px] border-l-[#0052CC] dark:border-l-blue-500",
+    edgeClass: "",
+    dotClass: "bg-[#0052CC] dark:bg-blue-400",
     badgeClass:
-      "bg-blue-50 text-[#0041A8] dark:bg-blue-950/60 dark:text-blue-200 ring-1 ring-blue-200 dark:ring-blue-800/70",
+      "bg-blue-50 text-[#0041A8] dark:bg-blue-950/60 dark:text-blue-200 ring-1 ring-blue-200/80 dark:ring-blue-800/70",
   },
   sent: {
     label: "Sent",
-    edgeClass: "border-l-[3px] border-l-emerald-600",
+    edgeClass: "",
+    dotClass: "bg-emerald-500",
     badgeClass:
-      "bg-emerald-50 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200 ring-1 ring-emerald-200 dark:ring-emerald-800/70",
+      "bg-emerald-50 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200 ring-1 ring-emerald-200/80 dark:ring-emerald-800/70",
   },
 };
 

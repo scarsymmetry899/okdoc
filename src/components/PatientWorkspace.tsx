@@ -193,7 +193,7 @@ export function PatientWorkspace({
               <ArrowLeft className="w-5 h-5" />
             </button>
 
-            <div className="h-11 w-11 rounded-2xl bg-[#0052CC] text-white font-semibold text-sm flex items-center justify-center shrink-0">
+            <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-[#0052CC] to-[#0041A8] text-white font-semibold text-sm flex items-center justify-center shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_3px_10px_rgba(0,82,204,0.28)]">
               {getInitials(patientCase.name)}
             </div>
 
@@ -209,12 +209,12 @@ export function PatientWorkspace({
                   {LANG_TAG[patientCase.preferredLanguage]}
                 </span>
               </div>
-              <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex-wrap">
-                <span className="inline-flex items-center gap-1 tabular-nums">
+              <div className="flex items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400 mt-1 flex-wrap">
+                <span className="inline-flex items-center gap-1 tabular-nums px-2 py-0.5 rounded-md bg-slate-100/80 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300">
                   <Phone className="w-3 h-3" /> {patientCase.phone}
                 </span>
                 {patientCase.nextFollowUp && (
-                  <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300 font-medium">
+                  <span className="inline-flex items-center gap-1 text-amber-800 dark:text-amber-300 font-medium px-2 py-0.5 rounded-md bg-amber-50/90 dark:bg-amber-950/40 ring-1 ring-amber-200/70 dark:ring-amber-800/50">
                     <CalendarClock className="w-3 h-3" /> Follow-up:{" "}
                     {patientCase.nextFollowUp}
                   </span>
@@ -227,24 +227,24 @@ export function PatientWorkspace({
             <button
               type="button"
               onClick={handleCopyShareLink}
-              className="btn-tactile min-h-11 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+              className="btn-tactile min-h-11 px-3.5 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
             >
               {linkCopied ? (
-                <>
+                <span key="copied" className="animate-state-swap inline-flex items-center gap-1.5">
                   <Check className="w-4 h-4 text-emerald-600" /> Copied
-                </>
+                </span>
               ) : (
-                <>
+                <span key="copy" className="animate-state-swap inline-flex items-center gap-1.5">
                   <Link2 className="w-4 h-4 text-[#0052CC] dark:text-blue-400" />{" "}
                   Share patient link
-                </>
+                </span>
               )}
             </button>
             <Link
               href={sharePath}
               target="_blank"
               title="Open patient care view"
-              className="btn-tactile min-h-11 px-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-xs font-semibold text-[#0041A8] dark:text-blue-300 inline-flex items-center gap-1.5 hover:bg-blue-100 dark:hover:bg-blue-950"
+              className="btn-tactile min-h-11 px-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 ring-1 ring-blue-200/70 dark:ring-blue-800/50 text-xs font-semibold text-[#0041A8] dark:text-blue-300 inline-flex items-center gap-1.5 hover:bg-blue-100 dark:hover:bg-blue-950"
             >
               <span className="hidden sm:inline">Patient view</span>
               <ExternalLink className="w-4 h-4" />
@@ -256,7 +256,7 @@ export function PatientWorkspace({
       {/* Scrollable Timeline */}
       <div className="flex-1 overflow-y-auto okdoc-scroll px-4 sm:px-6 py-5">
         <div className="max-w-4xl mx-auto space-y-6">
-          {/* Compact Records & Photos Strip (less clutter, 1 tap to open) */}
+          {/* Modern Bento Records & Photos Tiles */}
           <section aria-label="Reports and Photos" className="space-y-2.5">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -272,41 +272,45 @@ export function PatientWorkspace({
             </div>
 
             {patientCase.attachments.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">
+              <div className="tile-card rounded-2xl p-4 text-sm text-slate-500 dark:text-slate-400">
                 No lab PDFs or wound photos attached yet.
-              </p>
+              </div>
             ) : (
-              <div className="flex flex-wrap gap-2.5">
-                {patientCase.attachments.map((att) => (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {patientCase.attachments.map((att, idx) => (
                   <button
                     key={att.id}
                     type="button"
+                    style={{ "--stagger": idx } as React.CSSProperties}
                     onClick={() => setPreviewAttachment(att)}
-                    className="btn-tactile min-h-12 text-left rounded-xl bg-white dark:bg-[#101827] shadow-card ring-1 ring-slate-900/5 dark:ring-white/10 px-3.5 py-2 flex items-center gap-3 hover:ring-[#0052CC]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+                    className="group animate-tile-stagger tile-card tile-interactive min-h-14 text-left rounded-2xl p-3 flex items-center gap-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                   >
                     {att.kind === "wound_photo" ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={att.dataUrl}
                         alt={att.title}
-                        className="h-9 w-9 rounded-lg object-cover ring-1 ring-black/10 dark:ring-white/10 shrink-0"
+                        className="h-12 w-12 rounded-xl object-cover ring-1 ring-black/10 dark:ring-white/10 shrink-0"
                       />
                     ) : (
-                      <span className="h-9 w-9 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-400 flex items-center justify-center shrink-0">
-                        <FileText className="w-4 h-4" />
+                      <span className="h-12 w-12 rounded-xl bg-gradient-to-br from-blue-50 to-blue-100/80 dark:from-blue-950/70 dark:to-blue-900/40 text-[#0052CC] dark:text-blue-400 ring-1 ring-blue-200/70 dark:ring-blue-800/40 flex items-center justify-center shrink-0">
+                        <FileText className="w-5 h-5" />
                       </span>
                     )}
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate max-w-[220px]">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                         {att.title}
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-[220px]">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
                         {att.summaryTag || att.fileName}
                       </p>
                     </div>
-                    {att.kind === "wound_photo" && (
-                      <ImageIcon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    )}
+                    <span className="text-[11px] font-semibold px-2 py-1 rounded-lg bg-slate-100/90 dark:bg-slate-800 text-slate-500 dark:text-slate-300 shrink-0 group-hover:bg-blue-50 group-hover:text-[#0052CC] dark:group-hover:bg-blue-950/70 dark:group-hover:text-blue-300 transition-colors duration-150 inline-flex items-center gap-1">
+                      {att.kind === "wound_photo" && (
+                        <ImageIcon className="w-3 h-3" />
+                      )}
+                      View
+                    </span>
                   </button>
                 ))}
               </div>
@@ -319,19 +323,22 @@ export function PatientWorkspace({
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 From patient
               </h3>
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {patientCase.messages.map((msg) => (
                   <div
                     key={msg.id}
-                    className="rounded-2xl rounded-tl-xs bg-white dark:bg-[#101827] shadow-card p-4 max-w-2xl space-y-2.5"
+                    className="tile-card rounded-2xl p-4 sm:p-5 max-w-2xl space-y-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-semibold text-[#0052CC] dark:text-blue-400">
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <span className="h-6 w-6 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-400 text-[10px] font-bold inline-flex items-center justify-center ring-1 ring-blue-200/70 dark:ring-blue-800/40">
+                          {getInitials(patientCase.name)}
+                        </span>
+                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                           {patientCase.name}
                         </span>
                         {msg.audioDataUrl && (
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:ring-amber-800/70 tabular-nums">
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 ring-1 ring-amber-200/80 dark:bg-amber-950/60 dark:text-amber-200 dark:ring-amber-800/70 tabular-nums">
                             Voice note
                             {msg.durationSec ? ` · ${msg.durationSec}s` : ""}
                           </span>
@@ -339,14 +346,14 @@ export function PatientWorkspace({
                       </div>
                       <span
                         suppressHydrationWarning
-                        className="text-xs text-slate-400"
+                        className="text-xs text-slate-400 tabular-nums"
                       >
                         {formatTimestamp(msg.sentAt)}
                       </span>
                     </div>
 
                     {msg.audioDataUrl && (
-                      <div className="rounded-xl bg-blue-50/70 dark:bg-blue-950/30 p-2.5">
+                      <div className="rounded-xl bg-[#F4F8FF] dark:bg-blue-950/35 ring-1 ring-blue-200/60 dark:ring-blue-900/50 p-2.5">
                         <audio
                           controls
                           preload="metadata"
@@ -357,7 +364,7 @@ export function PatientWorkspace({
                       </div>
                     )}
 
-                    <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed text-pretty max-w-[65ch]">
+                    <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed text-pretty max-w-[65ch]">
                       {msg.text}
                     </p>
                   </div>
@@ -390,13 +397,14 @@ export function PatientWorkspace({
                 </p>
               </div>
             ) : (
-              <div className="space-y-3">
-                {patientCase.visits.map((visit) => {
+              <div className="space-y-3.5">
+                {patientCase.visits.map((visit, vIdx) => {
                   const statusMeta = VISIT_STATUS_META[visit.status];
                   return (
                     <article
                       key={visit.id}
-                      className="rounded-2xl bg-white dark:bg-[#101827] shadow-card p-4 sm:p-5 space-y-3"
+                      style={{ "--stagger": vIdx } as React.CSSProperties}
+                      className="animate-tile-stagger tile-card tile-interactive rounded-2xl p-4 sm:p-5 space-y-3.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 flex-wrap">
@@ -408,7 +416,7 @@ export function PatientWorkspace({
                           </span>
                           <span
                             suppressHydrationWarning
-                            className="text-xs text-slate-500 dark:text-slate-400"
+                            className="text-xs font-medium text-slate-400 dark:text-slate-400 tabular-nums"
                           >
                             {visit.sentAt
                               ? `Sent ${formatTimestamp(visit.sentAt)}`
@@ -420,14 +428,14 @@ export function PatientWorkspace({
                           <button
                             type="button"
                             onClick={() => onSelectVisitForReview(visit)}
-                            className="btn-tactile min-h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800"
+                            className="btn-tactile min-h-10 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800"
                           >
                             <Edit3 className="w-3.5 h-3.5" /> Review / Edit
                           </button>
                           <button
                             type="button"
                             onClick={() => onOpenSendModal(visit)}
-                            className="btn-tactile min-h-10 px-3.5 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                            className="btn-tactile min-h-10 px-3.5 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_2px_6px_rgba(0,82,204,0.22)]"
                           >
                             <Send className="w-3.5 h-3.5" /> Send
                           </button>
@@ -444,28 +452,37 @@ export function PatientWorkspace({
                       </div>
 
                       {visit.structured.medicines.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           {visit.structured.medicines.map((m) => (
-                            <span
+                            <div
                               key={m.id}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800/80 text-xs text-slate-800 dark:text-slate-200"
+                              className="rounded-xl bg-[#F8FAFC] dark:bg-slate-800/75 ring-1 ring-slate-900/5 dark:ring-white/5 px-3 py-2 flex items-center justify-between gap-2"
                             >
-                              <strong className="text-[#0041A8] dark:text-blue-300">
-                                {m.name}
-                              </strong>
-                              <span>· {m.frequencyCode}</span>
-                              <span className="text-slate-500">· {m.duration}</span>
-                            </span>
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                  {m.name}
+                                </p>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                                  {m.dose} · {m.duration}
+                                </p>
+                              </div>
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-300 ring-1 ring-blue-200/70 dark:ring-blue-800/50 shrink-0 tabular-nums">
+                                {m.frequencyCode}
+                              </span>
+                            </div>
                           ))}
                         </div>
                       )}
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
                         <span>
-                          <strong>Follow-up:</strong> {visit.structured.followUpDate}
+                          <strong className="text-slate-700 dark:text-slate-200">
+                            Follow-up:
+                          </strong>{" "}
+                          {visit.structured.followUpDate}
                         </span>
                         {visit.dispatchHistory.length > 0 && (
-                          <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-semibold ring-1 ring-emerald-200/70 dark:ring-emerald-800/40">
                             Sent via{" "}
                             {visit.dispatchHistory
                               .map((d) => `${d.channel} (${d.language.toUpperCase()})`)
@@ -482,46 +499,46 @@ export function PatientWorkspace({
         </div>
       </div>
 
-      {/* Bottom-Pinned Wispr Flow Dictation Composer */}
-      <div className="sticky bottom-0 z-20 bg-white dark:bg-[#101827] border-t border-slate-200/80 dark:border-slate-800 px-4 sm:px-6 py-3.5 shadow-[0_-8px_24px_rgba(15,23,42,0.04)]">
-        <div className="max-w-4xl mx-auto space-y-2">
+      {/* Bottom-Pinned Wispr Flow Command Dock */}
+      <div className="sticky bottom-0 z-20 bg-gradient-to-t from-[#F8FAFC] via-[#F8FAFC]/95 to-transparent dark:from-[#090E17] dark:via-[#090E17]/95 px-4 sm:px-6 pb-3.5 pt-2">
+        <div className="max-w-4xl mx-auto dock-surface rounded-2xl bg-white dark:bg-[#101827] p-3 sm:p-3.5 space-y-2 transition-[box-shadow] duration-150 focus-within:ring-2 focus-within:ring-[#0052CC]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="inline-flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-2 px-2 py-0.5 rounded-full bg-blue-50/90 dark:bg-blue-950/50 ring-1 ring-blue-200/60 dark:ring-blue-800/40">
                 <div
-                  className="inline-flex items-center gap-0.5 h-4 px-0.5"
+                  className="inline-flex items-center gap-0.5 h-3.5 px-0.5"
                   aria-hidden="true"
                 >
                   <span
                     className={`w-1 rounded-full bg-[#0052CC] dark:bg-blue-400 transition-[height,opacity] duration-150 ${
                       isTypingActive || isRecording
-                        ? "h-4 animate-wave-1"
-                        : "h-1.5 opacity-40"
+                        ? "h-3.5 animate-wave-1"
+                        : "h-1.5 opacity-45"
                     }`}
                   />
                   <span
                     className={`w-1 rounded-full bg-[#0052CC] dark:bg-blue-400 transition-[height,opacity] duration-150 ${
                       isTypingActive || isRecording
-                        ? "h-4 animate-wave-2"
-                        : "h-2.5 opacity-40"
+                        ? "h-3.5 animate-wave-2"
+                        : "h-2.5 opacity-45"
                     }`}
                   />
                   <span
                     className={`w-1 rounded-full bg-[#0052CC] dark:bg-blue-400 transition-[height,opacity] duration-150 ${
                       isTypingActive || isRecording
-                        ? "h-4 animate-wave-3"
-                        : "h-2 opacity-40"
+                        ? "h-3.5 animate-wave-3"
+                        : "h-2 opacity-45"
                     }`}
                   />
                   <span
                     className={`w-1 rounded-full bg-[#0052CC] dark:bg-blue-400 transition-[height,opacity] duration-150 ${
                       isTypingActive || isRecording
-                        ? "h-4 animate-wave-4"
-                        : "h-1.5 opacity-40"
+                        ? "h-3.5 animate-wave-4"
+                        : "h-1.5 opacity-45"
                     }`}
                   />
                 </div>
-                <span className="text-xs font-semibold text-[#0052CC] dark:text-blue-400 tabular-nums">
+                <span className="text-[11px] font-semibold text-[#0052CC] dark:text-blue-400 tabular-nums">
                   {isRecording
                     ? `Recording 0:${String(recordSeconds).padStart(2, "0")}`
                     : isTranscribing
@@ -538,7 +555,7 @@ export function PatientWorkspace({
                     handleTextChange(sample.text);
                     dictationInputRef.current?.focus();
                   }}
-                  className="text-xs font-semibold text-[#0052CC] dark:text-blue-400 hover:underline px-1.5 py-0.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                  className="btn-tactile text-xs font-semibold text-[#0052CC] dark:text-blue-400 px-2 py-0.5 rounded-lg bg-slate-100/80 dark:bg-slate-800/80 hover:bg-blue-50 dark:hover:bg-blue-950/50"
                 >
                   Try sample dictation{patientCase.sampleDictations.length > 1 ? ` #${i + 1}` : ""}
                 </button>
@@ -557,7 +574,7 @@ export function PatientWorkspace({
 
           <label
             htmlFor="wispr-dictation-box"
-            className="block text-xs font-medium text-slate-600 dark:text-slate-300"
+            className="block text-xs font-medium text-slate-500 dark:text-slate-400"
           >
             Hold Wispr Flow and speak naturally (diagnosis, medicines, follow-up, care instructions, next consult window)
           </label>
@@ -571,7 +588,7 @@ export function PatientWorkspace({
                 value={dictationText}
                 onChange={(e) => handleTextChange(e.target.value)}
                 placeholder="Speak in English, Hindi, or Telugu… e.g. 'HbA1c 8.4, start Metformin 500 mg 1-0-1 after food for 30 days, follow up Thu 6 PM'"
-                className="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-900 p-3.5 pr-14 text-base sm:text-sm leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] resize-y min-h-[76px]"
+                className="w-full rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-[#F8FAFC] dark:bg-slate-900/90 p-3 pr-14 text-base sm:text-sm leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none resize-y min-h-[72px]"
               />
               <button
                 type="button"
@@ -587,17 +604,22 @@ export function PatientWorkspace({
                     ? "Stop voice recording"
                     : "Start voice recording"
                 }
-                className={`btn-tactile absolute right-2.5 bottom-2.5 min-h-11 min-w-11 rounded-xl inline-flex items-center justify-center disabled:opacity-50 ${
+                className={`btn-tactile absolute right-2 bottom-2 min-h-11 min-w-11 rounded-xl inline-flex items-center justify-center disabled:opacity-50 ${
                   isRecording
-                    ? "bg-[#DC2626] text-white animate-pulse"
-                    : "bg-blue-50 dark:bg-slate-800 text-[#0052CC] dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-slate-700"
+                    ? "bg-[#DC2626] text-white animate-pulse shadow-[0_2px_10px_rgba(220,38,38,0.35)]"
+                    : "bg-blue-50 dark:bg-slate-800 text-[#0052CC] dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-slate-700 ring-1 ring-blue-200/60 dark:ring-white/5"
                 }`}
               >
-                {isRecording ? (
-                  <MicOff className="w-4 h-4" />
-                ) : (
-                  <Mic className="w-4 h-4" />
-                )}
+                <span
+                  key={isRecording ? "rec-off" : "rec-on"}
+                  className="animate-state-swap inline-flex"
+                >
+                  {isRecording ? (
+                    <MicOff className="w-4 h-4" />
+                  ) : (
+                    <Mic className="w-4 h-4" />
+                  )}
+                </span>
               </button>
             </div>
 
@@ -605,7 +627,7 @@ export function PatientWorkspace({
               type="button"
               disabled={isOrganizing || !dictationText.trim()}
               onClick={onStructure}
-              className="btn-tactile min-h-12 sm:min-h-[52px] px-5 rounded-2xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-sm font-semibold shadow-card inline-flex items-center justify-center gap-2 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] focus-visible:ring-offset-2"
+              className="btn-tactile min-h-12 sm:min-h-[52px] px-5 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-sm font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_4px_12px_rgba(0,82,204,0.28)] inline-flex items-center justify-center gap-2 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] focus-visible:ring-offset-2"
             >
               <Sparkles className="w-4 h-4" />
               <span>

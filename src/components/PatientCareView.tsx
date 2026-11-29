@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   CloudSun,
   FileText,
-  Image as ImageIcon,
   Mic,
   MicOff,
   Moon,
@@ -442,13 +441,13 @@ export function PatientCareView({
                   className="btn-tactile min-h-12 px-4 rounded-xl bg-white text-[#0052CC] font-bold text-sm inline-flex items-center gap-2 shadow-xs hover:bg-blue-50"
                 >
                   {speaking ? (
-                    <>
+                    <span key="stop-lbl" className="animate-state-swap inline-flex items-center gap-1.5">
                       <VolumeX className="w-5 h-5" /> {t.stopListening}
-                    </>
+                    </span>
                   ) : (
-                    <>
+                    <span key="listen-lbl" className="animate-state-swap inline-flex items-center gap-1.5">
                       <Volume2 className="w-5 h-5" /> {t.listen}
-                    </>
+                    </span>
                   )}
                 </button>
               )}
@@ -456,7 +455,7 @@ export function PatientCareView({
                 type="button"
                 onClick={() => window.print()}
                 aria-label={t.printSheet}
-                className="btn-tactile min-h-12 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-semibold inline-flex items-center gap-1.5"
+                className="btn-tactile min-h-12 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 ring-1 ring-white/20 text-white text-sm font-semibold inline-flex items-center gap-1.5"
               >
                 <Printer className="w-4 h-4" />
                 <span className="hidden sm:inline">{t.printSheet}</span>
@@ -464,17 +463,17 @@ export function PatientCareView({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 bg-white/12 rounded-xl p-4">
-            <div>
-              <p className="text-xs font-semibold text-blue-100 uppercase tracking-wider">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="rounded-xl bg-white/12 ring-1 ring-white/20 backdrop-blur-xs p-3.5">
+              <p className="text-[11px] font-semibold text-blue-100 uppercase tracking-wider">
                 {t.nextFollowUp}
               </p>
               <p className="text-base sm:text-lg font-bold mt-1 leading-snug">
                 {nextVisitText}
               </p>
             </div>
-            <div>
-              <p className="text-xs font-semibold text-blue-100 uppercase tracking-wider">
+            <div className="rounded-xl bg-white/12 ring-1 ring-white/20 backdrop-blur-xs p-3.5">
+              <p className="text-[11px] font-semibold text-blue-100 uppercase tracking-wider">
                 {t.doctorTimings}
               </p>
               <p className="text-sm sm:text-base font-medium mt-1 text-blue-50 leading-snug">
@@ -483,10 +482,10 @@ export function PatientCareView({
             </div>
           </div>
 
-          <div className="no-print flex flex-wrap gap-2.5">
+          <div className="no-print grid grid-cols-1 sm:grid-cols-2 sm:inline-flex gap-2.5">
             <a
               href={`tel:${patientCase.phone.replace(/\s+/g, "")}`}
-              className="btn-tactile min-h-12 flex-1 sm:flex-none px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+              className="btn-tactile min-h-12 px-4 rounded-xl bg-white text-[#0041A8] hover:bg-blue-50 text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-card"
             >
               <Phone className="w-4 h-4" /> {t.callClinic}
             </a>
@@ -501,7 +500,7 @@ export function PatientCareView({
                   timings: timingsText,
                 })
               }
-              className="btn-tactile min-h-12 flex-1 sm:flex-none px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+              className="btn-tactile min-h-12 px-4 rounded-xl bg-white/15 hover:bg-white/25 ring-1 ring-white/20 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
             >
               <CalendarPlus className="w-4 h-4" /> {t.addCalendar}
             </button>
@@ -509,13 +508,13 @@ export function PatientCareView({
         </section>
 
         {!summary ? (
-          <div className="rounded-2xl bg-white dark:bg-[#101827] shadow-card p-6 text-center text-base text-slate-600 dark:text-slate-300">
+          <div className="tile-card rounded-2xl p-6 text-center text-base text-slate-600 dark:text-slate-300">
             {t.noVisitYet}
           </div>
         ) : (
           <>
             {/* Plain-language Summary */}
-            <section className="rounded-2xl bg-white dark:bg-[#101827] shadow-card p-5 sm:p-6 space-y-2">
+            <section className="tile-card rounded-2xl p-5 sm:p-6 space-y-2">
               <p className="text-lg font-bold text-slate-900 dark:text-slate-50">
                 {summary.greeting}
               </p>
@@ -525,7 +524,7 @@ export function PatientCareView({
             </section>
 
             {/* Medicine Schedule Grouped Morning / Afternoon / Night */}
-            <section className="rounded-2xl bg-white dark:bg-[#101827] shadow-card p-5 sm:p-6 space-y-4">
+            <section className="tile-card rounded-2xl p-5 sm:p-6 space-y-4">
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
                 {t.medicineSchedule}
               </h2>
@@ -537,28 +536,32 @@ export function PatientCareView({
                       key: "morning",
                       title: t.morning,
                       items: groupedMedicines.morning,
-                      icon: <Sun className="w-5 h-5 text-amber-500" />,
-                      bg: "bg-amber-50/60 dark:bg-amber-950/20 ring-1 ring-amber-200/80 dark:ring-amber-800/50",
+                      icon: <Sun className="w-4 h-4 text-amber-600" />,
+                      iconBg: "bg-white dark:bg-amber-950/80 ring-1 ring-amber-200/80 dark:ring-amber-800/60",
+                      bg: "bg-amber-50/75 dark:bg-amber-950/20 ring-1 ring-amber-200/80 dark:ring-amber-800/50",
                     },
                     {
                       key: "afternoon",
                       title: t.afternoon,
                       items: groupedMedicines.afternoon,
-                      icon: <CloudSun className="w-5 h-5 text-orange-500" />,
-                      bg: "bg-orange-50/50 dark:bg-orange-950/20 ring-1 ring-orange-200/80 dark:ring-orange-800/50",
+                      icon: <CloudSun className="w-4 h-4 text-orange-600" />,
+                      iconBg: "bg-white dark:bg-orange-950/80 ring-1 ring-orange-200/80 dark:ring-orange-800/60",
+                      bg: "bg-orange-50/60 dark:bg-orange-950/20 ring-1 ring-orange-200/80 dark:ring-orange-800/50",
                     },
                     {
                       key: "night",
                       title: t.night,
                       items: groupedMedicines.night,
-                      icon: <Moon className="w-5 h-5 text-[#0052CC] dark:text-blue-400" />,
-                      bg: "bg-blue-50/60 dark:bg-blue-950/20 ring-1 ring-blue-200/80 dark:ring-blue-800/50",
+                      icon: <Moon className="w-4 h-4 text-[#0052CC] dark:text-blue-400" />,
+                      iconBg: "bg-white dark:bg-blue-950/80 ring-1 ring-blue-200/80 dark:ring-blue-800/60",
+                      bg: "bg-blue-50/75 dark:bg-blue-950/20 ring-1 ring-blue-200/80 dark:ring-blue-800/50",
                     },
                     {
                       key: "sos",
                       title: t.asNeeded,
                       items: groupedMedicines.sos,
-                      icon: <Stethoscope className="w-5 h-5 text-[#0052CC] dark:text-blue-400" />,
+                      icon: <Stethoscope className="w-4 h-4 text-[#0052CC] dark:text-blue-400" />,
+                      iconBg: "bg-white dark:bg-slate-800 ring-1 ring-slate-200 dark:ring-slate-700",
                       bg: "bg-slate-50 dark:bg-slate-900/50 ring-1 ring-slate-200 dark:ring-slate-800",
                     },
                   ] as const
@@ -567,27 +570,29 @@ export function PatientCareView({
                   .map((grp) => (
                     <div
                       key={grp.key}
-                      className={`rounded-2xl p-4 space-y-2.5 ${grp.bg}`}
+                      className={`rounded-2xl p-4 space-y-3 ${grp.bg}`}
                     >
-                      <div className="flex items-center gap-2 font-bold text-base text-slate-900 dark:text-slate-50">
-                        {grp.icon}
+                      <div className="flex items-center gap-2.5 font-bold text-base text-slate-900 dark:text-slate-50">
+                        <span className={`h-8 w-8 rounded-xl inline-flex items-center justify-center shadow-xs ${grp.iconBg}`}>
+                          {grp.icon}
+                        </span>
                         <span>{grp.title}</span>
                       </div>
-                      <div className="space-y-2">
+                      <div className="space-y-2.5">
                         {grp.items.map((m, idx) => (
                           <div
                             key={idx}
-                            className="rounded-xl bg-white dark:bg-[#101827] p-3.5 shadow-xs"
+                            className="tile-card rounded-xl p-3.5 sm:p-4"
                           >
-                            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="text-base font-bold text-slate-900 dark:text-slate-50">
                                 {m.name}
                               </span>
-                              <span className="text-sm font-semibold text-[#0041A8] dark:text-blue-300 tabular-nums">
+                              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 dark:bg-blue-950/60 text-[#0041A8] dark:text-blue-300 ring-1 ring-blue-200/70 dark:ring-blue-800/50 tabular-nums">
                                 {m.dose} · {m.durationText}
                               </span>
                             </div>
-                            <p className="text-sm font-medium text-slate-600 dark:text-slate-300 mt-1">
+                            <p className="text-sm font-medium text-slate-600 dark:text-slate-300 mt-1.5">
                               {m.relationText}
                               {m.instructions ? ` — ${m.instructions}` : ""}
                             </p>
@@ -601,7 +606,7 @@ export function PatientCareView({
 
             {/* Plain-language Care Instructions */}
             {summary.careInstructions.length > 0 && (
-              <section className="rounded-2xl bg-white dark:bg-[#101827] shadow-card p-5 sm:p-6 space-y-3">
+              <section className="tile-card rounded-2xl p-5 sm:p-6 space-y-3">
                 <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
                   {t.careSteps}
                 </h2>
@@ -637,7 +642,7 @@ export function PatientCareView({
         )}
 
         {/* My Records */}
-        <section className="rounded-2xl bg-white dark:bg-[#101827] shadow-card p-5 sm:p-6 space-y-4">
+        <section className="tile-card rounded-2xl p-5 sm:p-6 space-y-4">
           <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
             {t.myRecords}
           </h2>
@@ -653,22 +658,27 @@ export function PatientCareView({
                     key={att.id}
                     type="button"
                     onClick={() => setPreviewAttachment(att)}
-                    className="btn-tactile min-h-16 text-left rounded-xl bg-slate-50 dark:bg-slate-900/70 ring-1 ring-slate-200/80 dark:ring-slate-800 p-3.5 flex items-center gap-3 hover:ring-[#0052CC]/50"
+                    className="group tile-card tile-interactive min-h-16 text-left rounded-xl p-3.5 flex items-center gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                   >
-                    <span className="h-11 w-11 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-400 flex items-center justify-center shrink-0">
-                      {att.kind === "wound_photo" ? (
-                        <ImageIcon className="w-5 h-5" />
-                      ) : (
+                    {att.kind === "wound_photo" ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={att.dataUrl}
+                        alt={att.title}
+                        className="h-11 w-11 rounded-xl object-cover ring-1 ring-black/10 dark:ring-white/10 shrink-0"
+                      />
+                    ) : (
+                      <span className="h-11 w-11 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-400 ring-1 ring-blue-200/60 dark:ring-blue-800/40 flex items-center justify-center shrink-0">
                         <FileText className="w-5 h-5" />
-                      )}
-                    </span>
-                    <div className="min-w-0">
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                         {att.title}
                       </p>
                       <p
                         suppressHydrationWarning
-                        className="text-xs text-slate-500 truncate"
+                        className="text-xs text-slate-500 truncate mt-0.5"
                       >
                         {att.summaryTag || formatTimestamp(att.uploadedAt)}
                       </p>
@@ -693,7 +703,7 @@ export function PatientCareView({
                   return (
                     <details
                       key={v.id}
-                      className="rounded-xl ring-1 ring-slate-200/80 dark:ring-slate-800 p-3.5 group"
+                      className="rounded-xl bg-[#F8FAFC] dark:bg-slate-900/70 ring-1 ring-slate-900/6 dark:ring-white/8 p-3.5 group"
                     >
                       <summary className="list-none cursor-pointer space-y-1">
                         <div className="flex items-center justify-between gap-2">
@@ -708,13 +718,13 @@ export function PatientCareView({
                         </div>
                         <p
                           suppressHydrationWarning
-                          className="text-xs text-slate-500"
+                          className="text-xs text-slate-500 tabular-nums"
                         >
                           {formatTimestamp(v.updatedAt)} · Tap for details
                         </p>
                       </summary>
                       {localized && (
-                        <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2 text-sm text-slate-700 dark:text-slate-300">
+                        <div className="mt-3 pt-3 border-t border-slate-200/70 dark:border-slate-800 space-y-2 text-sm text-slate-700 dark:text-slate-300">
                           <p className="leading-relaxed">{localized.summaryText}</p>
                           {localized.medicineGuide.length > 0 && (
                             <ul className="list-disc pl-5 text-xs space-y-1">
@@ -744,7 +754,7 @@ export function PatientCareView({
                 {messages.map((m) => (
                   <div
                     key={m.id}
-                    className="rounded-xl bg-slate-50 dark:bg-slate-900/60 ring-1 ring-slate-200/70 dark:ring-slate-800 p-3.5 space-y-2"
+                    className="rounded-xl bg-[#F8FAFC] dark:bg-slate-900/60 ring-1 ring-slate-900/6 dark:ring-white/8 p-3.5 space-y-2"
                   >
                     {m.audioDataUrl && (
                       <audio
@@ -759,7 +769,7 @@ export function PatientCareView({
                     </p>
                     <p
                       suppressHydrationWarning
-                      className="text-xs text-slate-500"
+                      className="text-xs text-slate-500 tabular-nums"
                     >
                       {formatTimestamp(m.sentAt)}
                     </p>
@@ -771,7 +781,7 @@ export function PatientCareView({
         </section>
 
         {/* Patient Voice Problem Recording Card */}
-        <section className="no-print rounded-2xl bg-white dark:bg-[#101827] shadow-card p-5 sm:p-6 space-y-4">
+        <section className="no-print tile-card rounded-2xl p-5 sm:p-6 space-y-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
               {t.voiceProblemTitle}

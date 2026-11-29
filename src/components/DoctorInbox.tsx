@@ -335,10 +335,10 @@ export function DoctorInbox({
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-[#F8FAFC] dark:bg-[#090E17]">
       {/* Clean Top Bar */}
-      <header className="shrink-0 bg-white dark:bg-[#101827] border-b border-slate-200/80 dark:border-slate-800 px-4 sm:px-6 py-2.5">
+      <header className="shrink-0 bg-white/95 dark:bg-[#101827]/95 backdrop-blur-sm border-b border-slate-200/80 dark:border-slate-800 px-4 sm:px-6 py-2.5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="h-9 w-9 rounded-xl bg-[#0052CC] text-white flex items-center justify-center shrink-0">
+            <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-[#0052CC] to-[#0041A8] text-white flex items-center justify-center shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_2px_8px_rgba(0,82,204,0.25)]">
               <Stethoscope className="w-[18px] h-[18px]" />
             </div>
             <div className="min-w-0">
@@ -366,7 +366,7 @@ export function DoctorInbox({
             <button
               type="button"
               onClick={() => setNewCaseOpen(true)}
-              className="btn-tactile min-h-11 px-4 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-sm font-semibold inline-flex items-center gap-1.5 shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] focus-visible:ring-offset-2"
+              className="btn-tactile min-h-11 px-4 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-sm font-semibold inline-flex items-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_2px_8px_rgba(0,82,204,0.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] focus-visible:ring-offset-2"
             >
               <Plus className="w-4 h-4" />
               <span className="hidden sm:inline">New Patient Case</span>
@@ -384,9 +384,9 @@ export function DoctorInbox({
           aria-label="Patient Inbox"
           className={`${
             mobileView === "inbox" ? "flex" : "hidden lg:flex"
-          } w-full lg:w-[350px] xl:w-[380px] shrink-0 flex-col border-r border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-[#0D1420]`}
+          } w-full lg:w-[355px] xl:w-[385px] shrink-0 flex-col border-r border-slate-200/80 dark:border-slate-800 bg-[#F8FAFC]/80 dark:bg-[#0B111E]`}
         >
-          <div className="p-3.5 space-y-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="p-3.5 space-y-2.5 border-b border-slate-200/70 dark:border-slate-800/80 bg-white/80 dark:bg-[#0E1626]/80">
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -395,11 +395,11 @@ export function DoctorInbox({
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search patient, complaint, phone…"
                 aria-label="Search patients"
-                className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900 pl-10 pr-4 text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+                className="w-full min-h-11 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/90 dark:bg-slate-900/90 pl-10 pr-4 text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] focus-visible:bg-white dark:focus-visible:bg-slate-900 transition-[background-color,box-shadow] duration-150"
               />
             </div>
 
-            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+            <div className="flex flex-wrap gap-1.5 rounded-xl bg-slate-100/85 dark:bg-slate-900/70 p-1 ring-1 ring-slate-900/5 dark:ring-white/5">
               {(
                 [
                   { key: "all", label: `All (${cases.length})` },
@@ -416,10 +416,10 @@ export function DoctorInbox({
                   key={chip.key}
                   type="button"
                   onClick={() => setFilter(chip.key)}
-                  className={`btn-tactile min-h-9 shrink-0 px-3 rounded-lg text-xs font-semibold tabular-nums ${
+                  className={`btn-tactile min-h-8 px-2.5 rounded-lg text-[11px] font-semibold tabular-nums whitespace-nowrap ${
                     filter === chip.key
-                      ? "bg-[#0052CC] text-white"
-                      : "bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+                      ? "bg-[#0052CC] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_1px_4px_rgba(0,82,204,0.28)]"
+                      : "text-slate-600 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-slate-800/80"
                   }`}
                 >
                   {chip.label}
@@ -431,7 +431,7 @@ export function DoctorInbox({
           {/* Patient Cards List */}
           <div className="flex-1 overflow-y-auto okdoc-scroll p-3 space-y-2.5 pb-24 lg:pb-6">
             {filteredCases.length === 0 ? (
-              <div className="rounded-2xl bg-white dark:bg-[#101827] shadow-card p-6 text-center space-y-2">
+              <div className="tile-card rounded-2xl p-6 text-center space-y-2">
                 <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                   No matching patients
                 </p>
@@ -452,7 +452,7 @@ export function DoctorInbox({
                 ) : null}
               </div>
             ) : (
-              filteredCases.map((c) => {
+              filteredCases.map((c, idx) => {
                 const selected = c.id === selectedCase?.id;
                 const statusMeta = INBOX_STATUS_META[c.status];
                 const pdfCount = c.attachments.filter(
@@ -466,12 +466,9 @@ export function DoctorInbox({
                 return (
                   <div
                     key={c.id}
-                    className={`rounded-2xl transition-[background-color,box-shadow] duration-150 ${
-                      statusMeta.edgeClass
-                    } ${
-                      selected
-                        ? "bg-blue-50/80 dark:bg-blue-950/35 ring-1 ring-[#0052CC]/35 shadow-card"
-                        : "bg-white dark:bg-[#101827] shadow-card hover:bg-slate-50/80 dark:hover:bg-[#141E30]"
+                    style={{ "--stagger": idx } as React.CSSProperties}
+                    className={`animate-tile-stagger tile-card tile-interactive rounded-2xl ${
+                      selected ? "tile-selected" : ""
                     }`}
                   >
                     <button
@@ -480,14 +477,20 @@ export function DoctorInbox({
                       className="w-full text-left p-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] rounded-2xl"
                     >
                       <div className="flex items-start gap-3">
-                        <div
-                          className={`h-10 w-10 rounded-xl font-semibold text-xs flex items-center justify-center shrink-0 ${
-                            selected
-                              ? "bg-[#0052CC] text-white"
-                              : "bg-blue-50 dark:bg-blue-950/60 text-[#0041A8] dark:text-blue-300"
-                          }`}
-                        >
-                          {getInitials(c.name)}
+                        <div className="relative shrink-0">
+                          <div
+                            className={`h-10 w-10 rounded-xl font-semibold text-xs flex items-center justify-center transition-colors duration-150 ${
+                              selected
+                                ? "bg-gradient-to-br from-[#0052CC] to-[#0041A8] text-white shadow-[0_2px_8px_rgba(0,82,204,0.3)]"
+                                : "bg-blue-50 dark:bg-blue-950/60 text-[#0041A8] dark:text-blue-300 ring-1 ring-blue-200/60 dark:ring-blue-800/40"
+                            }`}
+                          >
+                            {getInitials(c.name)}
+                          </div>
+                          <span
+                            className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-white dark:ring-[#101827] ${statusMeta.dotClass}`}
+                            aria-hidden="true"
+                          />
                         </div>
 
                         <div className="min-w-0 flex-1 space-y-1">
@@ -496,13 +499,13 @@ export function DoctorInbox({
                               <span className="font-semibold text-sm text-slate-900 dark:text-slate-50 truncate">
                                 {c.name}
                               </span>
-                              <span className="text-xs text-slate-500 shrink-0 tabular-nums">
+                              <span className="text-xs font-medium text-slate-400 dark:text-slate-500 shrink-0 tabular-nums">
                                 {c.age}Y
                               </span>
                             </div>
                             <span
                               suppressHydrationWarning
-                              className="text-[11px] text-slate-400 shrink-0 tabular-nums"
+                              className="text-[11px] font-medium text-slate-400 shrink-0 tabular-nums"
                             >
                               {formatTimeAgo(c.lastActivityAt)}
                             </span>
@@ -512,7 +515,7 @@ export function DoctorInbox({
                             {c.lastPreview}
                           </p>
 
-                          <div className="flex items-center justify-between gap-2 pt-1">
+                          <div className="flex items-center justify-between gap-2 pt-1.5">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${statusMeta.badgeClass}`}
@@ -526,38 +529,40 @@ export function DoctorInbox({
                                 )}
                                 {statusMeta.label}
                               </span>
-                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100/90 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap ring-1 ring-slate-900/5 dark:ring-white/5">
                                 {LANG_TAG[c.preferredLanguage]}
                               </span>
                             </div>
 
-                            <div className="flex items-center gap-2 text-slate-400 shrink-0 tabular-nums">
-                              {pdfCount > 0 && (
-                                <span
-                                  className="inline-flex items-center gap-0.5 text-[11px]"
-                                  title={`${pdfCount} lab PDF(s)`}
-                                >
-                                  <FileText className="w-3.5 h-3.5 text-[#0052CC] dark:text-blue-400" />
-                                  {pdfCount}
-                                </span>
-                              )}
-                              {photoCount > 0 && (
-                                <span
-                                  className="inline-flex items-center gap-0.5 text-[11px]"
-                                  title={`${photoCount} wound photo(s)`}
-                                >
-                                  <ImageIcon className="w-3.5 h-3.5 text-amber-600" />
-                                  {photoCount}
-                                </span>
-                              )}
-                            </div>
+                            {(pdfCount > 0 || photoCount > 0) && (
+                              <div className="flex items-center gap-1.5 text-slate-500 shrink-0 tabular-nums">
+                                {pdfCount > 0 && (
+                                  <span
+                                    className="inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded-md bg-slate-100/80 dark:bg-slate-800/80"
+                                    title={`${pdfCount} lab PDF(s)`}
+                                  >
+                                    <FileText className="w-3 h-3 text-[#0052CC] dark:text-blue-400" />
+                                    {pdfCount}
+                                  </span>
+                                )}
+                                {photoCount > 0 && (
+                                  <span
+                                    className="inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded-md bg-slate-100/80 dark:bg-slate-800/80"
+                                    title={`${photoCount} wound photo(s)`}
+                                  >
+                                    <ImageIcon className="w-3 h-3 text-amber-600" />
+                                    {photoCount}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>
                     </button>
 
                     {isFirstWaiting && (
-                      <div className="px-3.5 pb-3 flex justify-end">
+                      <div className="px-3.5 pb-3 pt-0.5 flex justify-end">
                         <button
                           type="button"
                           onClick={() => {
@@ -567,7 +572,7 @@ export function DoctorInbox({
                               80
                             );
                           }}
-                          className="btn-tactile min-h-9 px-3 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                          className="btn-tactile min-h-9 px-3.5 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_2px_6px_rgba(0,82,204,0.22)]"
                         >
                           <Mic className="w-3.5 h-3.5" /> Reply by voice
                         </button>
