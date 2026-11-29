@@ -1,7 +1,7 @@
 "use client";
 
 import { UserPlus, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Language } from "@/lib/types";
 
 interface NewCasePayload {
@@ -34,15 +34,25 @@ export function NewCaseModal({
   const [telegramChatId, setTelegramChatId] = useState("");
   const [visitType, setVisitType] = useState<"opd" | "teleconsult">("opd");
   const [initialComplaint, setInitialComplaint] = useState("");
+  const [showOptionalContact, setShowOptionalContact] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError("Patient name is required");
+      setError("Enter the patient's name to continue.");
       return;
     }
     setSaving(true);
@@ -61,9 +71,10 @@ export function NewCaseModal({
       });
       setName("");
       setInitialComplaint("");
+      setShowOptionalContact(false);
       onClose();
     } catch {
-      setError("Could not create patient case.");
+      setError("Unable to create case. Try again.");
     } finally {
       setSaving(false);
     }
@@ -71,23 +82,27 @@ export function NewCaseModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs sm:p-4 overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="New Patient Case"
+      onClick={onClose}
     >
-      <div className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto okdoc-scroll rounded-t-2xl sm:rounded-2xl bg-white dark:bg-[#0F1D21] border border-slate-200 dark:border-slate-700 shadow-2xl p-5 sm:p-6">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2.5">
-            <span className="h-10 w-10 rounded-xl bg-teal-50 dark:bg-teal-950 text-[#0F766E] dark:text-teal-300 inline-flex items-center justify-center">
+      <div
+        className="animate-modal-in w-full sm:max-w-lg max-h-[92vh] overflow-y-auto okdoc-scroll rounded-t-2xl sm:rounded-2xl bg-white dark:bg-[#101827] ring-1 ring-slate-900/10 dark:ring-white/10 shadow-float p-6"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between mb-5">
+          <div className="flex items-center gap-3">
+            <span className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-400 inline-flex items-center justify-center">
               <UserPlus className="w-5 h-5" />
             </span>
             <div>
-              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                New Patient Case
+              <h2 className="text-lg font-semibold leading-tight text-slate-900 dark:text-slate-50">
+                New patient case
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Opens straight to Wispr Flow dictation
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Opens straight to Wispr Flow voice dictation
               </p>
             </div>
           </div>
@@ -95,7 +110,7 @@ export function NewCaseModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="min-h-12 min-w-12 inline-flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="btn-tactile min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
           >
             <X className="w-5 h-5" />
           </button>
@@ -103,42 +118,55 @@ export function NewCaseModal({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
-              Patient Full Name *
+            <label
+              htmlFor="new-case-name"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5"
+            >
+              Patient full name *
             </label>
             <input
+              id="new-case-name"
               type="text"
               required
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., Suresh Reddy"
-              className="w-full min-h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              placeholder="Suresh Reddy"
+              className="w-full min-h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3.5 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
             />
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
+              <label
+                htmlFor="new-case-age"
+                className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5"
+              >
                 Age
               </label>
               <input
+                id="new-case-age"
                 type="number"
+                inputMode="numeric"
                 min={0}
                 max={120}
                 value={age}
                 onChange={(e) => setAge(e.target.value)}
-                className="w-full min-h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                className="w-full min-h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3.5 text-base sm:text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
+              <label
+                htmlFor="new-case-gender"
+                className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5"
+              >
                 Gender
               </label>
               <select
+                id="new-case-gender"
                 value={gender}
                 onChange={(e) => setGender(e.target.value as "M" | "F" | "Other")}
-                className="w-full min-h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                className="w-full min-h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
               >
                 <option value="M">Male</option>
                 <option value="F">Female</option>
@@ -146,15 +174,19 @@ export function NewCaseModal({
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
-                Visit Mode
+              <label
+                htmlFor="new-case-mode"
+                className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5"
+              >
+                Visit mode
               </label>
               <select
+                id="new-case-mode"
                 value={visitType}
                 onChange={(e) =>
                   setVisitType(e.target.value as "opd" | "teleconsult")
                 }
-                className="w-full min-h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                className="w-full min-h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
               >
                 <option value="opd">In-clinic OPD</option>
                 <option value="teleconsult">Tele-consult</option>
@@ -163,10 +195,10 @@ export function NewCaseModal({
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
-              Patient Preferred Language (Care Summary)
-            </label>
-            <div className="grid grid-cols-3 gap-2">
+            <span className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
+              Patient preferred language
+            </span>
+            <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 dark:bg-slate-900 p-1">
               {(
                 [
                   { code: "en", label: "English" },
@@ -178,10 +210,10 @@ export function NewCaseModal({
                   key={opt.code}
                   type="button"
                   onClick={() => setPreferredLanguage(opt.code)}
-                  className={`min-h-12 rounded-xl border px-2 text-sm font-medium transition-colors ${
+                  className={`btn-tactile min-h-11 rounded-[10px] px-2 text-sm font-medium ${
                     preferredLanguage === opt.code
-                      ? "bg-[#0F766E] border-[#0F766E] text-white"
-                      : "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-teal-50 dark:hover:bg-slate-800"
+                      ? "bg-[#0052CC] text-white font-semibold shadow-xs"
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
                   {opt.label}
@@ -190,77 +222,109 @@ export function NewCaseModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
-                Phone
-              </label>
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+91 98480 00000"
-                className="w-full min-h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
-                Email (for Resend Care Sheet)
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="patient@example.com"
-                className="w-full min-h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
-              />
-            </div>
-          </div>
-
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
-              Telegram Chat ID (optional)
+            <label
+              htmlFor="new-case-phone"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5"
+            >
+              Phone number
             </label>
             <input
-              type="text"
-              value={telegramChatId}
-              onChange={(e) => setTelegramChatId(e.target.value)}
-              placeholder="Leave empty to use clinic default or preview"
-              className="w-full min-h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              id="new-case-phone"
+              type="tel"
+              inputMode="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+91 98480 00000"
+              className="w-full min-h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3.5 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
-              Patient Message / Context (optional)
+            <label
+              htmlFor="new-case-complaint"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5"
+            >
+              Brief reason / note (optional)
             </label>
             <textarea
+              id="new-case-complaint"
               rows={2}
               value={initialComplaint}
               onChange={(e) => setInitialComplaint(e.target.value)}
-              placeholder="e.g., Fever since 2 days, shared CBC PDF on chat"
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              placeholder="Fever since 2 days, shared CBC PDF"
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
             />
           </div>
 
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowOptionalContact((v) => !v)}
+              className="text-xs font-semibold text-[#0052CC] dark:text-blue-400 hover:underline"
+            >
+              {showOptionalContact
+                ? "Hide email & Telegram options"
+                : "+ Add email or Telegram Chat ID (optional)"}
+            </button>
+            {showOptionalContact && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                <div>
+                  <label
+                    htmlFor="new-case-email"
+                    className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1"
+                  >
+                    Email
+                  </label>
+                  <input
+                    id="new-case-email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="patient@example.com"
+                    className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="new-case-tg"
+                    className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1"
+                  >
+                    Telegram Chat ID
+                  </label>
+                  <input
+                    id="new-case-tg"
+                    type="text"
+                    value={telegramChatId}
+                    onChange={(e) => setTelegramChatId(e.target.value)}
+                    placeholder="Clinic default if empty"
+                    className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
           {error && (
-            <p className="text-sm font-medium text-[#DC2626]">{error}</p>
+            <p role="alert" className="text-sm font-medium text-[#DC2626]">
+              {error}
+            </p>
           )}
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex justify-end gap-2.5 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-12 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200"
+              className="btn-tactile min-h-12 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="min-h-12 px-5 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-sm font-semibold disabled:opacity-60"
+              className="btn-tactile min-h-12 px-5 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-sm font-semibold disabled:opacity-60"
             >
-              {saving ? "Creating…" : "Open Case & Dictate"}
+              {saving ? "Creating…" : "Open case & dictate"}
             </button>
           </div>
         </form>

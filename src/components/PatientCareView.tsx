@@ -67,30 +67,30 @@ const UI_STRINGS: Record<
   }
 > = {
   en: {
-    careSummaryLabel: "Your Personal Care Summary",
-    nextFollowUp: "Next Visit / Follow-up",
-    doctorTimings: "Doctor's Available Timings",
-    callClinic: "Call Clinic",
-    addCalendar: "Add to Calendar",
+    careSummaryLabel: "Personal Care Summary",
+    nextFollowUp: "Next visit / follow-up",
+    doctorTimings: "Doctor's available timings",
+    callClinic: "Call clinic",
+    addCalendar: "Add to calendar",
     listen: "Listen",
     stopListening: "Stop",
-    printSheet: "Print Care Sheet",
-    medicineSchedule: "Your Medicine Schedule",
+    printSheet: "Print care sheet",
+    medicineSchedule: "Your medicine schedule",
     morning: "Morning",
     afternoon: "Afternoon",
     night: "Night",
-    asNeeded: "Only When Needed (SOS)",
-    careSteps: "Daily Care Instructions",
-    myRecords: "My Records",
-    reportsPhotos: "Lab Reports & Photos",
-    pastNotes: "Visit History",
+    asNeeded: "Only when needed (SOS)",
+    careSteps: "Daily care instructions",
+    myRecords: "My records",
+    reportsPhotos: "Lab reports & photos",
+    pastNotes: "Visit history",
     noVisitYet:
       "Your doctor has opened your case. Visit instructions will appear here once finalized.",
     voiceProblemTitle: "Tell Your Doctor Your Problem by Voice",
     voiceProblemSub:
       "Record your symptoms or hold Wispr Flow. Your doctor can replay your exact voice before surgery or OPD and send back clear medicines & timings.",
-    recordProblemBtn: "Record Voice Problem",
-    stopProblemBtn: "Stop Recording",
+    recordProblemBtn: "Record voice problem",
+    stopProblemBtn: "Stop recording",
     sendProblemBtn: "Send to Doctor",
     problemPlaceholder:
       "Hold Wispr Flow or tap Record Voice Problem to describe how you feel…",
@@ -336,7 +336,7 @@ export function PatientCareView({
         setRecordedDuration(durationRef.current);
       }, 1000);
     } catch {
-      setVoiceError("Microphone permission denied.");
+      setVoiceError("Allow microphone permission to record.");
     }
   };
 
@@ -372,16 +372,19 @@ export function PatientCareView({
   };
 
   return (
-    <div className="min-h-screen bg-[#F0FDFA] dark:bg-[#091315] text-[#0F172A] dark:text-slate-100 pb-14">
+    <div
+      lang={language}
+      className="min-h-screen bg-[#F8FAFC] dark:bg-[#090E17] text-[#0F172A] dark:text-slate-50 pb-16"
+    >
       {/* Top Bar */}
-      <header className="no-print sticky top-0 z-20 bg-white/95 dark:bg-[#0F1D21]/95 backdrop-blur-md border-b border-teal-900/10 dark:border-slate-800 px-4 py-3">
+      <header className="no-print sticky top-0 z-20 bg-white/95 dark:bg-[#101827]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-4 py-3">
         <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
-            <div className="h-10 w-10 rounded-2xl bg-[#0F766E] text-white flex items-center justify-center">
-              <Stethoscope className="w-5 h-5" />
+            <div className="h-9 w-9 rounded-xl bg-[#0052CC] text-white flex items-center justify-center">
+              <Stethoscope className="w-[18px] h-[18px]" />
             </div>
             <div>
-              <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              <p className="text-sm font-bold text-slate-900 dark:text-slate-50 leading-tight">
                 OkDoc · {patientCase.clinicName}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -391,7 +394,7 @@ export function PatientCareView({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="inline-flex rounded-xl bg-teal-50 dark:bg-slate-900 p-1 border border-teal-700/15">
+            <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-900 p-1">
               {(["en", "hi", "te"] as const).map((code) => (
                 <button
                   key={code}
@@ -403,10 +406,10 @@ export function PatientCareView({
                     }
                     setLanguage(code);
                   }}
-                  className={`min-h-10 px-3 rounded-lg text-xs font-bold transition-colors ${
+                  className={`btn-tactile min-h-10 px-3 rounded-lg text-xs font-bold ${
                     language === code
-                      ? "bg-[#0F766E] text-white"
-                      : "text-slate-700 dark:text-slate-300"
+                      ? "bg-[#0052CC] text-white shadow-xs"
+                      : "text-slate-600 dark:text-slate-300"
                   }`}
                 >
                   {LANGUAGE_LABELS[code].nativeName}
@@ -418,15 +421,15 @@ export function PatientCareView({
         </div>
       </header>
 
-      <main className="max-w-3xl mx-auto px-4 pt-5 space-y-5">
-        {/* Hero Card: Next Visit + Doctor Timings + Call / Calendar + Listen */}
-        <section className="rounded-2xl bg-[#0F766E] text-white p-5 sm:p-6 shadow-md space-y-4">
+      <main className="max-w-3xl mx-auto px-4 pt-6 space-y-6">
+        {/* Hero Card */}
+        <section className="rounded-2xl bg-gradient-to-br from-[#0052CC] to-[#0041A8] text-white p-6 shadow-float space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-xs uppercase tracking-wider text-teal-100 font-semibold">
+              <p className="text-xs uppercase tracking-wider text-blue-100 font-semibold">
                 {t.careSummaryLabel}
               </p>
-              <h1 className="text-2xl sm:text-3xl font-bold mt-1">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-[-0.02em] leading-tight mt-1 text-balance">
                 {patientCase.name}, {patientCase.age}Y
               </h1>
             </div>
@@ -436,7 +439,7 @@ export function PatientCareView({
                 <button
                   type="button"
                   onClick={handleListen}
-                  className="min-h-12 px-4 rounded-xl bg-white text-[#0F766E] font-bold text-sm inline-flex items-center gap-2 shadow-xs hover:bg-teal-50"
+                  className="btn-tactile min-h-12 px-4 rounded-xl bg-white text-[#0052CC] font-bold text-sm inline-flex items-center gap-2 shadow-xs hover:bg-blue-50"
                 >
                   {speaking ? (
                     <>
@@ -452,7 +455,8 @@ export function PatientCareView({
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="min-h-12 px-3.5 rounded-xl bg-teal-800/80 hover:bg-teal-900 text-white text-sm font-semibold inline-flex items-center gap-1.5"
+                aria-label={t.printSheet}
+                className="btn-tactile min-h-12 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-semibold inline-flex items-center gap-1.5"
               >
                 <Printer className="w-4 h-4" />
                 <span className="hidden sm:inline">{t.printSheet}</span>
@@ -460,20 +464,20 @@ export function PatientCareView({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white/10 rounded-2xl p-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 bg-white/12 rounded-xl p-4">
             <div>
-              <p className="text-xs font-semibold text-teal-100 uppercase tracking-wide">
+              <p className="text-xs font-semibold text-blue-100 uppercase tracking-wider">
                 {t.nextFollowUp}
               </p>
-              <p className="text-base sm:text-lg font-bold mt-0.5">
+              <p className="text-base sm:text-lg font-bold mt-1 leading-snug">
                 {nextVisitText}
               </p>
             </div>
             <div>
-              <p className="text-xs font-semibold text-teal-100 uppercase tracking-wide">
+              <p className="text-xs font-semibold text-blue-100 uppercase tracking-wider">
                 {t.doctorTimings}
               </p>
-              <p className="text-sm sm:text-base font-medium mt-0.5 text-teal-50">
+              <p className="text-sm sm:text-base font-medium mt-1 text-blue-50 leading-snug">
                 {timingsText}
               </p>
             </div>
@@ -482,7 +486,7 @@ export function PatientCareView({
           <div className="no-print flex flex-wrap gap-2.5">
             <a
               href={`tel:${patientCase.phone.replace(/\s+/g, "")}`}
-              className="min-h-12 flex-1 sm:flex-none px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+              className="btn-tactile min-h-12 flex-1 sm:flex-none px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
             >
               <Phone className="w-4 h-4" /> {t.callClinic}
             </a>
@@ -497,7 +501,7 @@ export function PatientCareView({
                   timings: timingsText,
                 })
               }
-              className="min-h-12 flex-1 sm:flex-none px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+              className="btn-tactile min-h-12 flex-1 sm:flex-none px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
             >
               <CalendarPlus className="w-4 h-4" /> {t.addCalendar}
             </button>
@@ -505,24 +509,24 @@ export function PatientCareView({
         </section>
 
         {!summary ? (
-          <div className="rounded-2xl bg-white dark:bg-[#0F1D21] border border-teal-900/10 dark:border-slate-800 p-6 text-center text-base text-slate-600 dark:text-slate-300">
+          <div className="rounded-2xl bg-white dark:bg-[#101827] shadow-card p-6 text-center text-base text-slate-600 dark:text-slate-300">
             {t.noVisitYet}
           </div>
         ) : (
           <>
             {/* Plain-language Summary */}
-            <section className="rounded-2xl bg-white dark:bg-[#0F1D21] border border-teal-900/10 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-2">
-              <p className="text-lg font-bold text-slate-900 dark:text-slate-100">
+            <section className="rounded-2xl bg-white dark:bg-[#101827] shadow-card p-5 sm:p-6 space-y-2">
+              <p className="text-lg font-bold text-slate-900 dark:text-slate-50">
                 {summary.greeting}
               </p>
-              <p className="text-base sm:text-lg leading-relaxed text-slate-800 dark:text-slate-200">
+              <p className="text-base sm:text-lg leading-[1.6] text-slate-700 dark:text-slate-200 text-pretty max-w-[65ch]">
                 {summary.summaryText}
               </p>
             </section>
 
             {/* Medicine Schedule Grouped Morning / Afternoon / Night */}
-            <section className="rounded-2xl bg-white dark:bg-[#0F1D21] border border-teal-900/10 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-4">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+            <section className="rounded-2xl bg-white dark:bg-[#101827] shadow-card p-5 sm:p-6 space-y-4">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
                 {t.medicineSchedule}
               </h2>
 
@@ -534,28 +538,28 @@ export function PatientCareView({
                       title: t.morning,
                       items: groupedMedicines.morning,
                       icon: <Sun className="w-5 h-5 text-amber-500" />,
-                      bg: "bg-amber-50/70 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/60",
+                      bg: "bg-amber-50/60 dark:bg-amber-950/20 ring-1 ring-amber-200/80 dark:ring-amber-800/50",
                     },
                     {
                       key: "afternoon",
                       title: t.afternoon,
                       items: groupedMedicines.afternoon,
                       icon: <CloudSun className="w-5 h-5 text-orange-500" />,
-                      bg: "bg-orange-50/60 dark:bg-orange-950/20 border-orange-200 dark:border-orange-800/60",
+                      bg: "bg-orange-50/50 dark:bg-orange-950/20 ring-1 ring-orange-200/80 dark:ring-orange-800/50",
                     },
                     {
                       key: "night",
                       title: t.night,
                       items: groupedMedicines.night,
-                      icon: <Moon className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />,
-                      bg: "bg-indigo-50/60 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800/60",
+                      icon: <Moon className="w-5 h-5 text-[#0052CC] dark:text-blue-400" />,
+                      bg: "bg-blue-50/60 dark:bg-blue-950/20 ring-1 ring-blue-200/80 dark:ring-blue-800/50",
                     },
                     {
                       key: "sos",
                       title: t.asNeeded,
                       items: groupedMedicines.sos,
-                      icon: <Stethoscope className="w-5 h-5 text-[#0F766E]" />,
-                      bg: "bg-teal-50/70 dark:bg-teal-950/20 border-teal-200 dark:border-teal-800/60",
+                      icon: <Stethoscope className="w-5 h-5 text-[#0052CC] dark:text-blue-400" />,
+                      bg: "bg-slate-50 dark:bg-slate-900/50 ring-1 ring-slate-200 dark:ring-slate-800",
                     },
                   ] as const
                 )
@@ -563,9 +567,9 @@ export function PatientCareView({
                   .map((grp) => (
                     <div
                       key={grp.key}
-                      className={`rounded-2xl border p-4 space-y-2.5 ${grp.bg}`}
+                      className={`rounded-2xl p-4 space-y-2.5 ${grp.bg}`}
                     >
-                      <div className="flex items-center gap-2 font-bold text-base text-slate-900 dark:text-slate-100">
+                      <div className="flex items-center gap-2 font-bold text-base text-slate-900 dark:text-slate-50">
                         {grp.icon}
                         <span>{grp.title}</span>
                       </div>
@@ -573,17 +577,17 @@ export function PatientCareView({
                         {grp.items.map((m, idx) => (
                           <div
                             key={idx}
-                            className="rounded-xl bg-white dark:bg-slate-900/90 p-3.5 border border-slate-200/80 dark:border-slate-800"
+                            className="rounded-xl bg-white dark:bg-[#101827] p-3.5 shadow-xs"
                           >
                             <div className="flex flex-wrap items-baseline justify-between gap-2">
-                              <span className="text-base font-bold text-slate-900 dark:text-slate-100">
+                              <span className="text-base font-bold text-slate-900 dark:text-slate-50">
                                 {m.name}
                               </span>
-                              <span className="text-sm font-semibold text-[#0F766E] dark:text-teal-300">
+                              <span className="text-sm font-semibold text-[#0041A8] dark:text-blue-300 tabular-nums">
                                 {m.dose} · {m.durationText}
                               </span>
                             </div>
-                            <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mt-1">
+                            <p className="text-sm font-medium text-slate-600 dark:text-slate-300 mt-1">
                               {m.relationText}
                               {m.instructions ? ` — ${m.instructions}` : ""}
                             </p>
@@ -597,14 +601,14 @@ export function PatientCareView({
 
             {/* Plain-language Care Instructions */}
             {summary.careInstructions.length > 0 && (
-              <section className="rounded-2xl bg-white dark:bg-[#0F1D21] border border-teal-900/10 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-3">
-                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+              <section className="rounded-2xl bg-white dark:bg-[#101827] shadow-card p-5 sm:p-6 space-y-3">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
                   {t.careSteps}
                 </h2>
-                <ul className="space-y-2.5 text-base leading-relaxed text-slate-800 dark:text-slate-200">
+                <ul className="space-y-2.5 text-base leading-[1.6] text-slate-700 dark:text-slate-200 max-w-[65ch]">
                   {summary.careInstructions.map((step, idx) => (
                     <li key={idx} className="flex items-start gap-3">
-                      <span className="mt-1.5 h-2.5 w-2.5 rounded-full bg-[#0F766E] shrink-0" />
+                      <span className="mt-2 h-2 w-2 rounded-full bg-[#0052CC] dark:bg-blue-400 shrink-0" />
                       <span>{step}</span>
                     </li>
                   ))}
@@ -632,15 +636,15 @@ export function PatientCareView({
           </>
         )}
 
-        {/* My Records (Reports, Photos, Past Notes) */}
-        <section className="rounded-2xl bg-white dark:bg-[#0F1D21] border border-teal-900/10 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-4">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+        {/* My Records */}
+        <section className="rounded-2xl bg-white dark:bg-[#101827] shadow-card p-5 sm:p-6 space-y-4">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
             {t.myRecords}
           </h2>
 
           {patientCase.attachments.length > 0 && (
             <div className="space-y-2.5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 {t.reportsPhotos}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -649,9 +653,9 @@ export function PatientCareView({
                     key={att.id}
                     type="button"
                     onClick={() => setPreviewAttachment(att)}
-                    className="min-h-16 text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-3.5 flex items-center gap-3 hover:border-[#0F766E] transition-colors"
+                    className="btn-tactile min-h-16 text-left rounded-xl bg-slate-50 dark:bg-slate-900/70 ring-1 ring-slate-200/80 dark:ring-slate-800 p-3.5 flex items-center gap-3 hover:ring-[#0052CC]/50"
                   >
-                    <span className="h-11 w-11 rounded-xl bg-teal-100 dark:bg-teal-950 text-[#0F766E] dark:text-teal-300 flex items-center justify-center shrink-0">
+                    <span className="h-11 w-11 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-400 flex items-center justify-center shrink-0">
                       {att.kind === "wound_photo" ? (
                         <ImageIcon className="w-5 h-5" />
                       ) : (
@@ -659,10 +663,13 @@ export function PatientCareView({
                       )}
                     </span>
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                         {att.title}
                       </p>
-                      <p className="text-xs text-slate-500 truncate">
+                      <p
+                        suppressHydrationWarning
+                        className="text-xs text-slate-500 truncate"
+                      >
                         {att.summaryTag || formatTimestamp(att.uploadedAt)}
                       </p>
                     </div>
@@ -674,7 +681,7 @@ export function PatientCareView({
 
           {patientCase.visits.length > 0 && (
             <div className="space-y-2.5 pt-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 {t.pastNotes}
               </p>
               <div className="space-y-2.5">
@@ -686,26 +693,29 @@ export function PatientCareView({
                   return (
                     <details
                       key={v.id}
-                      className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 group"
+                      className="rounded-xl ring-1 ring-slate-200/80 dark:ring-slate-800 p-3.5 group"
                     >
                       <summary className="list-none cursor-pointer space-y-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                          <span className="text-sm font-bold text-slate-900 dark:text-slate-50">
                             {v.structured.diagnosis}
                           </span>
                           <span
-                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${meta.className}`}
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap ${meta.className}`}
                           >
                             {meta.label}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-500">
+                        <p
+                          suppressHydrationWarning
+                          className="text-xs text-slate-500"
+                        >
                           {formatTimestamp(v.updatedAt)} · Tap for details
                         </p>
                       </summary>
                       {localized && (
                         <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2 text-sm text-slate-700 dark:text-slate-300">
-                          <p>{localized.summaryText}</p>
+                          <p className="leading-relaxed">{localized.summaryText}</p>
                           {localized.medicineGuide.length > 0 && (
                             <ul className="list-disc pl-5 text-xs space-y-1">
                               {localized.medicineGuide.map((m, idx) => (
@@ -724,16 +734,17 @@ export function PatientCareView({
               </div>
             </div>
           )}
+
           {messages.length > 0 && (
             <div className="space-y-2.5 pt-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                Your Voice &amp; Text Updates ({messages.length})
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Your voice &amp; text updates ({messages.length})
               </p>
               <div className="space-y-2.5">
                 {messages.map((m) => (
                   <div
                     key={m.id}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-3.5 space-y-2"
+                    className="rounded-xl bg-slate-50 dark:bg-slate-900/60 ring-1 ring-slate-200/70 dark:ring-slate-800 p-3.5 space-y-2"
                   >
                     {m.audioDataUrl && (
                       <audio
@@ -743,7 +754,7 @@ export function PatientCareView({
                         className="w-full h-10"
                       />
                     )}
-                    <p className="text-sm text-slate-800 dark:text-slate-200">
+                    <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
                       {m.text}
                     </p>
                     <p
@@ -760,12 +771,12 @@ export function PatientCareView({
         </section>
 
         {/* Patient Voice Problem Recording Card */}
-        <section className="no-print rounded-2xl bg-white dark:bg-[#0F1D21] border border-teal-700/20 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-4">
+        <section className="no-print rounded-2xl bg-white dark:bg-[#101827] shadow-card p-5 sm:p-6 space-y-4">
           <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
               {t.voiceProblemTitle}
             </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+            <p className="text-sm text-slate-600 dark:text-slate-300 mt-1 leading-relaxed text-pretty max-w-[65ch]">
               {t.voiceProblemSub}
             </p>
           </div>
@@ -776,16 +787,18 @@ export function PatientCareView({
                 type="button"
                 disabled={isTranscribing}
                 onClick={toggleRecordProblem}
-                className={`min-h-12 px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
+                className={`btn-tactile min-h-12 px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-2 ${
                   isRecording
-                    ? "bg-red-600 hover:bg-red-700 text-white animate-pulse"
-                    : "bg-teal-50 dark:bg-teal-950/60 text-[#0F766E] dark:text-teal-300 border border-teal-700/25 hover:bg-teal-100"
+                    ? "bg-[#DC2626] hover:bg-red-700 text-white animate-pulse"
+                    : "bg-blue-50 dark:bg-blue-950/60 text-[#0041A8] dark:text-blue-300 ring-1 ring-blue-200 dark:ring-blue-800 hover:bg-blue-100"
                 }`}
               >
                 {isRecording ? (
                   <>
                     <MicOff className="w-4 h-4" />
-                    {t.stopProblemBtn} (0:{String(recordedDuration).padStart(2, "0")})
+                    <span className="tabular-nums">
+                      {t.stopProblemBtn} (0:{String(recordedDuration).padStart(2, "0")})
+                    </span>
                   </>
                 ) : (
                   <>
@@ -809,14 +822,19 @@ export function PatientCareView({
               value={problemText}
               onChange={(e) => setProblemText(e.target.value)}
               placeholder={t.problemPlaceholder}
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3 text-base text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3.5 text-base leading-relaxed text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
             />
 
             {voiceError && (
-              <p className="text-sm font-medium text-[#DC2626]">{voiceError}</p>
+              <p role="alert" className="text-sm font-medium text-[#DC2626]">
+                {voiceError}
+              </p>
             )}
             {sentAck && (
-              <div className="rounded-xl bg-green-50 dark:bg-green-950/30 border border-green-300 p-3 flex items-center gap-2 text-sm font-semibold text-[#16A34A] dark:text-green-300">
+              <div
+                role="status"
+                className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 ring-1 ring-emerald-300 dark:ring-emerald-800 p-3 flex items-center gap-2 text-sm font-semibold text-emerald-800 dark:text-emerald-300"
+              >
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{t.savedVoiceAck}</span>
               </div>
@@ -829,7 +847,7 @@ export function PatientCareView({
                 isRecording ||
                 (!problemText.trim() && !recordedAudioUrl)
               }
-              className="min-h-12 w-full sm:w-auto px-6 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+              className="btn-tactile min-h-12 w-full sm:w-auto px-6 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <Send className="w-4 h-4" />
               {sendingProblem ? "Sending…" : t.sendProblemBtn}

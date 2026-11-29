@@ -11,7 +11,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { rebuildLocalizedMedicineGuides } from "@/lib/gemini";
 import {
   FoodRelation,
@@ -61,6 +61,15 @@ export function StructuredReviewPanel({
 }) {
   const [showOriginal, setShowOriginal] = useState(false);
 
+  useEffect(() => {
+    if (!open && !isOrganizing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, isOrganizing, onClose]);
+
   if (!open && !isOrganizing) return null;
 
   const updateField = <K extends keyof StructuredClinicalNote>(
@@ -78,10 +87,7 @@ export function StructuredReviewPanel({
     onChangeStructured(updated);
   };
 
-  const updateMedicine = (
-    medId: string,
-    patch: Partial<MedicineItem>
-  ) => {
+  const updateMedicine = (medId: string, patch: Partial<MedicineItem>) => {
     if (!visit) return;
     const nextMeds = visit.structured.medicines.map((m) =>
       m.id === medId ? { ...m, ...patch, lowConfidence: false } : m
@@ -133,24 +139,22 @@ export function StructuredReviewPanel({
   return (
     <aside
       aria-label="AI Structured Review"
-      className="fixed inset-x-0 bottom-0 top-10 z-40 lg:static lg:inset-auto lg:w-[460px] xl:w-[510px] lg:h-full shrink-0 flex flex-col rounded-t-2xl lg:rounded-none border-t lg:border-t-0 lg:border-l border-teal-900/10 dark:border-slate-800 bg-[#F8FFFE] dark:bg-[#0D1A1E] shadow-2xl lg:shadow-none"
+      className="animate-sheet-in lg:animate-none fixed inset-x-0 bottom-0 top-10 z-40 lg:static lg:inset-auto lg:w-[440px] xl:w-[490px] lg:h-full shrink-0 flex flex-col rounded-t-2xl lg:rounded-none border-t lg:border-t-0 lg:border-l border-slate-200/80 dark:border-slate-800 bg-[#F8FAFC] dark:bg-[#0B111D] shadow-float lg:shadow-none overscroll-contain"
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-teal-900/10 dark:border-slate-800 bg-white dark:bg-[#0F1D21] rounded-t-2xl lg:rounded-none">
+      <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-200/70 dark:border-slate-800 bg-white dark:bg-[#101827] rounded-t-2xl lg:rounded-none">
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="h-9 w-9 rounded-xl bg-teal-50 dark:bg-teal-950 text-[#0F766E] dark:text-teal-300 inline-flex items-center justify-center shrink-0">
+          <span className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-400 inline-flex items-center justify-center shrink-0">
             <Sparkles className="w-4 h-4" />
           </span>
           <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
+            <h2 className="text-base font-semibold leading-tight text-slate-900 dark:text-slate-50 truncate">
               AI Structured Review
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {isOrganizing
                 ? "Organising your note…"
-                : visit?.aiEngine === "gemini"
-                ? "Structured by Gemini 4 Hydrogen · Edit any card"
-                : "Instant Clinical Structuring · Edit any card"}
+                : "Verify fields below before sending"}
             </p>
           </div>
         </div>
@@ -158,7 +162,7 @@ export function StructuredReviewPanel({
           type="button"
           onClick={onClose}
           aria-label="Close structured review panel"
-          className="min-h-12 min-w-12 inline-flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+          className="btn-tactile min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
         >
           <X className="w-5 h-5" />
         </button>
@@ -168,20 +172,20 @@ export function StructuredReviewPanel({
       <div className="flex-1 overflow-y-auto okdoc-scroll p-4 sm:p-5 space-y-4">
         {isOrganizing ? (
           <div className="space-y-4 animate-pulse" role="status" aria-live="polite">
-            <div className="flex items-center gap-2.5 text-sm font-semibold text-[#0F766E] dark:text-teal-300">
+            <div className="flex items-center gap-2.5 text-sm font-semibold text-[#0052CC] dark:text-blue-400">
               <Sparkles className="w-4 h-4 animate-spin" />
               <span>Organising your note…</span>
             </div>
-            <div className="rounded-2xl bg-white dark:bg-slate-900 p-4 border border-teal-900/10 space-y-2.5">
-              <div className="h-3 w-28 bg-teal-100 dark:bg-slate-800 rounded" />
-              <div className="h-10 w-full bg-slate-100 dark:bg-slate-800 rounded-xl" />
+            <div className="rounded-2xl bg-white dark:bg-[#101827] p-4 shadow-card space-y-2.5">
+              <div className="h-3 w-28 bg-blue-100 dark:bg-slate-800 rounded" />
+              <div className="h-12 w-full bg-slate-100 dark:bg-slate-800 rounded-xl" />
             </div>
-            <div className="rounded-2xl bg-white dark:bg-slate-900 p-4 border border-teal-900/10 space-y-2.5">
-              <div className="h-3 w-36 bg-teal-100 dark:bg-slate-800 rounded" />
+            <div className="rounded-2xl bg-white dark:bg-[#101827] p-4 shadow-card space-y-2.5">
+              <div className="h-3 w-36 bg-blue-100 dark:bg-slate-800 rounded" />
               <div className="h-24 w-full bg-slate-100 dark:bg-slate-800 rounded-xl" />
             </div>
-            <div className="rounded-2xl bg-white dark:bg-slate-900 p-4 border border-teal-900/10 space-y-2.5">
-              <div className="h-3 w-40 bg-teal-100 dark:bg-slate-800 rounded" />
+            <div className="rounded-2xl bg-white dark:bg-[#101827] p-4 shadow-card space-y-2.5">
+              <div className="h-3 w-40 bg-blue-100 dark:bg-slate-800 rounded" />
               <div className="h-16 w-full bg-slate-100 dark:bg-slate-800 rounded-xl" />
             </div>
           </div>
@@ -189,66 +193,74 @@ export function StructuredReviewPanel({
           <>
             {/* Chief Complaint */}
             <section
-              className={`rounded-2xl bg-white dark:bg-[#0F1D21] p-4 border shadow-xs ${
+              className={`rounded-2xl bg-white dark:bg-[#101827] p-4 shadow-card ${
                 hasLowConfidence("chiefComplaint")
-                  ? "border-amber-400 ring-1 ring-amber-400/50"
-                  : "border-slate-200/80 dark:border-slate-800"
+                  ? "ring-2 ring-amber-400"
+                  : ""
               }`}
             >
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between mb-2">
+                <label
+                  htmlFor="review-chief-complaint"
+                  className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+                >
                   Chief Complaint / Context
                 </label>
                 {hasLowConfidence("chiefComplaint") && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 ring-1 ring-amber-200">
                     <AlertTriangle className="w-3 h-3" /> Check this
                   </span>
                 )}
               </div>
               <textarea
+                id="review-chief-complaint"
                 rows={2}
                 value={visit.structured.chiefComplaint}
                 onChange={(e) => updateField("chiefComplaint", e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 p-2.5 text-sm text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 p-3 text-base sm:text-sm leading-relaxed text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
               />
             </section>
 
             {/* Diagnosis */}
             <section
-              className={`rounded-2xl bg-white dark:bg-[#0F1D21] p-4 border shadow-xs ${
+              className={`rounded-2xl bg-white dark:bg-[#101827] p-4 shadow-card ${
                 hasLowConfidence("diagnosis")
-                  ? "border-amber-400 ring-1 ring-amber-400/50"
-                  : "border-slate-200/80 dark:border-slate-800"
+                  ? "ring-2 ring-amber-400"
+                  : ""
               }`}
             >
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between mb-2">
+                <label
+                  htmlFor="review-diagnosis"
+                  className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+                >
                   Diagnosis / Clinical Impression
                 </label>
                 {hasLowConfidence("diagnosis") && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 ring-1 ring-amber-200">
                     <AlertTriangle className="w-3 h-3" /> Check this
                   </span>
                 )}
               </div>
               <textarea
+                id="review-diagnosis"
                 rows={2}
                 value={visit.structured.diagnosis}
                 onChange={(e) => updateField("diagnosis", e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 p-2.5 text-sm font-medium text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 p-3 text-base sm:text-sm font-medium leading-relaxed text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
               />
             </section>
 
             {/* Medicines */}
-            <section className="rounded-2xl bg-white dark:bg-[#0F1D21] p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+            <section className="rounded-2xl bg-white dark:bg-[#101827] p-4 shadow-card space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Medicines &amp; Dosage ({visit.structured.medicines.length})
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Medicines ({visit.structured.medicines.length})
                 </h3>
                 <button
                   type="button"
                   onClick={addMedicine}
-                  className="min-h-10 px-3 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-[#0F766E] dark:text-teal-300 text-xs font-semibold inline-flex items-center gap-1 hover:bg-teal-100 dark:hover:bg-teal-950"
+                  className="btn-tactile min-h-10 px-3 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#0041A8] dark:text-blue-300 text-xs font-semibold inline-flex items-center gap-1 hover:bg-blue-100 dark:hover:bg-blue-950"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add medicine
                 </button>
@@ -262,10 +274,10 @@ export function StructuredReviewPanel({
                   return (
                     <div
                       key={med.id}
-                      className={`rounded-xl p-3 border space-y-2.5 ${
+                      className={`rounded-xl p-3 space-y-2.5 ${
                         needsCheck
-                          ? "border-amber-400 bg-amber-50/40 dark:bg-amber-950/20"
-                          : "border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40"
+                          ? "ring-2 ring-amber-400 bg-amber-50/40 dark:bg-amber-950/20"
+                          : "bg-slate-50 dark:bg-slate-900/60 ring-1 ring-slate-200/70 dark:ring-slate-800"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -278,7 +290,7 @@ export function StructuredReviewPanel({
                             onChange={(e) =>
                               updateMedicine(med.id, { name: e.target.value })
                             }
-                            className="sm:col-span-2 min-h-11 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                            className="sm:col-span-2 min-h-11 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-base sm:text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                           />
                           <input
                             type="text"
@@ -288,14 +300,14 @@ export function StructuredReviewPanel({
                             onChange={(e) =>
                               updateMedicine(med.id, { dose: e.target.value })
                             }
-                            className="min-h-11 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                            className="min-h-11 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                           />
                         </div>
                         <button
                           type="button"
                           onClick={() => removeMedicine(med.id)}
                           aria-label="Remove medicine"
-                          className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                          className="btn-tactile min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -303,11 +315,10 @@ export function StructuredReviewPanel({
 
                       {needsCheck && (
                         <div className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
-                          <AlertTriangle className="w-3 h-3" /> Check this dose / duration
+                          <AlertTriangle className="w-3 h-3" /> Check dose or duration
                         </div>
                       )}
 
-                      {/* 1-0-1 Frequency Chips */}
                       <div className="flex flex-wrap items-center gap-1.5">
                         {FREQ_PRESETS.map((preset) => {
                           const active = med.frequencyCode === preset.code;
@@ -326,10 +337,10 @@ export function StructuredReviewPanel({
                                   },
                                 })
                               }
-                              className={`min-h-9 px-2.5 rounded-lg text-xs font-semibold border transition-colors ${
+                              className={`btn-tactile min-h-9 px-2.5 rounded-lg text-xs font-semibold border ${
                                 active
-                                  ? "bg-[#0F766E] border-[#0F766E] text-white"
-                                  : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-teal-50"
+                                  ? "bg-[#0052CC] border-[#0052CC] text-white"
+                                  : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-blue-50"
                               }`}
                             >
                               {preset.code}
@@ -345,11 +356,10 @@ export function StructuredReviewPanel({
                           onChange={(e) =>
                             updateMedicine(med.id, { duration: e.target.value })
                           }
-                          className="ml-auto w-24 min-h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                          className="ml-auto w-24 min-h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-sm sm:text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                         />
                       </div>
 
-                      {/* Before / After Food Chips */}
                       <div className="flex flex-wrap gap-1.5">
                         {FOOD_OPTIONS.map((opt) => {
                           const active = med.timing.relation === opt.value;
@@ -362,10 +372,10 @@ export function StructuredReviewPanel({
                                   timing: { ...med.timing, relation: opt.value },
                                 })
                               }
-                              className={`min-h-8 px-2.5 rounded-lg text-xs border transition-colors ${
+                              className={`btn-tactile min-h-8 px-2.5 rounded-lg text-xs border ${
                                 active
-                                  ? "bg-teal-50 dark:bg-teal-950/70 border-[#0F766E] text-[#0F766E] dark:text-teal-300 font-semibold"
-                                  : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
+                                  ? "bg-blue-50 dark:bg-blue-950/70 border-[#0052CC] text-[#0041A8] dark:text-blue-300 font-semibold"
+                                  : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
                               }`}
                             >
                               {opt.label}
@@ -377,11 +387,12 @@ export function StructuredReviewPanel({
                       <input
                         type="text"
                         value={med.instructions || ""}
-                        placeholder="Patient instruction (e.g., Wait 45 min before tea)"
+                        aria-label="Medicine instructions"
+                        placeholder="Instruction (e.g. Wait 45 min before tea)"
                         onChange={(e) =>
                           updateMedicine(med.id, { instructions: e.target.value })
                         }
-                        className="w-full min-h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs text-slate-700 dark:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                        className="w-full min-h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-sm sm:text-xs text-slate-700 dark:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                       />
                     </div>
                   );
@@ -391,45 +402,54 @@ export function StructuredReviewPanel({
 
             {/* Follow-up & Consult Timings */}
             <section
-              className={`rounded-2xl bg-white dark:bg-[#0F1D21] p-4 border shadow-xs space-y-2.5 ${
+              className={`rounded-2xl bg-white dark:bg-[#101827] p-4 shadow-card space-y-2.5 ${
                 hasLowConfidence("followUpDate")
-                  ? "border-amber-400 ring-1 ring-amber-400/50"
-                  : "border-slate-200/80 dark:border-slate-800"
+                  ? "ring-2 ring-amber-400"
+                  : ""
               }`}
             >
               <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Follow-up &amp; Available Consult Timings
+                <label
+                  htmlFor="review-followup-date"
+                  className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+                >
+                  Follow-up &amp; consult timings
                 </label>
                 {hasLowConfidence("followUpDate") && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 ring-1 ring-amber-200">
                     <AlertTriangle className="w-3 h-3" /> Check this
                   </span>
                 )}
               </div>
               <input
+                id="review-followup-date"
                 type="text"
                 value={visit.structured.followUpDate}
                 onChange={(e) => updateField("followUpDate", e.target.value)}
-                placeholder="e.g., Thu, 3 Dec 2026 · 6:00 PM"
-                className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                placeholder="Thu, 3 Dec 2026 · 6:00 PM"
+                className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 px-3 text-base sm:text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
               />
               <input
                 type="text"
+                aria-label="Doctor available consultation timings"
                 value={visit.structured.consultTimings}
                 onChange={(e) => updateField("consultTimings", e.target.value)}
-                placeholder="Doctor's available OPD & Tele-consult timings"
-                className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 px-3 text-xs text-slate-600 dark:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                placeholder="Available OPD & tele-consult timings"
+                className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 px-3 text-base sm:text-xs text-slate-600 dark:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
               />
             </section>
 
             {/* Next Steps & Tests Ordered */}
-            <section className="rounded-2xl bg-white dark:bg-[#0F1D21] p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+            <section className="rounded-2xl bg-white dark:bg-[#101827] p-4 shadow-card space-y-3">
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">
-                  Next Steps &amp; Care Plan (one per line)
+                <label
+                  htmlFor="review-next-steps"
+                  className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5"
+                >
+                  Next steps &amp; care plan (one per line)
                 </label>
                 <textarea
+                  id="review-next-steps"
                   rows={3}
                   value={visit.structured.nextSteps.join("\n")}
                   onChange={(e) =>
@@ -438,14 +458,18 @@ export function StructuredReviewPanel({
                       e.target.value.split("\n").filter((l) => l.trim().length > 0)
                     )
                   }
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 p-2.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 p-3 text-base sm:text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">
-                  Tests Ordered (one per line)
+                <label
+                  htmlFor="review-tests"
+                  className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5"
+                >
+                  Tests ordered (one per line)
                 </label>
                 <textarea
+                  id="review-tests"
                   rows={2}
                   value={visit.structured.testsOrdered.join("\n")}
                   onChange={(e) =>
@@ -454,20 +478,24 @@ export function StructuredReviewPanel({
                       e.target.value.split("\n").filter((l) => l.trim().length > 0)
                     )
                   }
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 p-2.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 p-3 text-base sm:text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                 />
               </div>
             </section>
 
-            {/* Red-Flag Warning Signs (Red outline strictly for warnings) */}
+            {/* Red-Flag Warning Signs */}
             <section className="rounded-2xl bg-red-50/70 dark:bg-red-950/20 p-4 border-2 border-[#DC2626] space-y-2">
               <div className="flex items-center gap-2 text-[#DC2626] dark:text-red-400">
                 <ShieldAlert className="w-4 h-4 shrink-0" />
-                <label className="text-xs font-bold uppercase tracking-wide">
+                <label
+                  htmlFor="review-red-flags"
+                  className="text-xs font-bold uppercase tracking-wider"
+                >
                   Red-Flag Warning Signs
                 </label>
               </div>
               <textarea
+                id="review-red-flags"
                 rows={2}
                 value={visit.structured.redFlags.join("\n")}
                 onChange={(e) =>
@@ -476,16 +504,16 @@ export function StructuredReviewPanel({
                     e.target.value.split("\n").filter((l) => l.trim().length > 0)
                   )
                 }
-                className="w-full rounded-xl border border-red-200 dark:border-red-900 bg-white dark:bg-slate-900 p-2.5 text-sm text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]"
+                className="w-full rounded-xl border border-red-200 dark:border-red-900 bg-white dark:bg-slate-900 p-3 text-base sm:text-sm leading-relaxed text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]"
               />
             </section>
 
             {/* Collapsible Original Note */}
-            <div className="rounded-2xl bg-white dark:bg-[#0F1D21] border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+            <div className="rounded-2xl bg-white dark:bg-[#101827] shadow-card overflow-hidden">
               <button
                 type="button"
                 onClick={() => setShowOriginal((v) => !v)}
-                className="w-full min-h-12 px-4 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                className="w-full min-h-12 px-4 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60"
               >
                 <span>Original dictated note</span>
                 {showOriginal ? (
@@ -506,11 +534,11 @@ export function StructuredReviewPanel({
 
       {/* Footer */}
       {!isOrganizing && visit && (
-        <div className="border-t border-teal-900/10 dark:border-slate-800 bg-white dark:bg-[#0F1D21] p-4 space-y-3">
-          <div className="flex items-start gap-2 rounded-xl bg-teal-50/70 dark:bg-teal-950/30 px-3 py-2 text-xs text-slate-700 dark:text-slate-300">
-            <CheckCircle2 className="w-4 h-4 text-[#0F766E] dark:text-teal-300 shrink-0 mt-0.5" />
+        <div className="border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#101827] p-4 space-y-3">
+          <div className="flex items-start gap-2 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 px-3 py-2 text-xs text-slate-700 dark:text-slate-300">
+            <CheckCircle2 className="w-4 h-4 text-[#0052CC] dark:text-blue-400 shrink-0 mt-0.5" />
             <span>
-              <strong>Doctor review required:</strong> You review and approve every AI-structured note and translation before it is sent to the patient.
+              <strong>Doctor review required:</strong> Verify diagnosis, dosages, and follow-up before sending.
             </span>
           </div>
           <div className="flex items-center gap-2.5">
@@ -518,7 +546,7 @@ export function StructuredReviewPanel({
               type="button"
               disabled={saving}
               onClick={onSaveDraft}
-              className="min-h-12 flex-1 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="btn-tactile min-h-12 flex-1 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
             >
               {saving ? "Saving…" : "Save draft"}
             </button>
@@ -526,9 +554,9 @@ export function StructuredReviewPanel({
               type="button"
               disabled={saving}
               onClick={onApproveAndSend}
-              className="min-h-12 flex-[1.4] rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-sm font-semibold shadow-sm disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="btn-tactile min-h-12 flex-[1.4] rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-sm font-semibold shadow-xs disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
             >
-              Approve &amp; Send
+              Approve &amp; send
             </button>
           </div>
         </div>

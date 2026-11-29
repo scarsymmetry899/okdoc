@@ -6,9 +6,9 @@ function toSvgDataUrl(svg: string): string {
 export const SAMPLE_LAB_RAMESH_SVG = toSvgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="440" viewBox="0 0 640 440">
   <rect width="640" height="440" fill="#FFFFFF"/>
-  <rect x="0" y="0" width="640" height="64" fill="#0F766E"/>
+  <rect x="0" y="0" width="640" height="64" fill="#0052CC"/>
   <text x="28" y="30" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="18" font-weight="bold">APOLLO DIAGNOSTICS · HYDERABAD</text>
-  <text x="28" y="50" fill="#CCFBF1" font-family="Arial, sans-serif" font-size="12">Biochemistry &amp; Glycemic Profile · Report Verified</text>
+  <text x="28" y="50" fill="#DBEAFE" font-family="Arial, sans-serif" font-size="12">Biochemistry &amp; Glycemic Profile · Report Verified</text>
   <text x="28" y="96" fill="#0F172A" font-family="Arial, sans-serif" font-size="14" font-weight="bold">Patient: Ramesh Kumar (54Y / M)</text>
   <text x="410" y="96" fill="#475569" font-family="Arial, sans-serif" font-size="12">Sample: 27 Nov 2026</text>
   <line x1="28" y1="112" x2="612" y2="112" stroke="#E2E8F0" stroke-width="1"/>
@@ -64,9 +64,9 @@ export const SAMPLE_WOUND_RAMESH_SVG = toSvgDataUrl(`
 export const SAMPLE_LAB_LAKSHMI_SVG = toSvgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420">
   <rect width="640" height="420" fill="#FFFFFF"/>
-  <rect x="0" y="0" width="640" height="64" fill="#0F766E"/>
+  <rect x="0" y="0" width="640" height="64" fill="#0052CC"/>
   <text x="28" y="30" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="18" font-weight="bold">VIJAYA DIAGNOSTIC CENTRE · JUBILEE HILLS</text>
-  <text x="28" y="50" fill="#CCFBF1" font-family="Arial, sans-serif" font-size="12">Thyroid Profile &amp; Complete Blood Count</text>
+  <text x="28" y="50" fill="#DBEAFE" font-family="Arial, sans-serif" font-size="12">Thyroid Profile &amp; Complete Blood Count</text>
   <text x="28" y="96" fill="#0F172A" font-family="Arial, sans-serif" font-size="14" font-weight="bold">Patient: Lakshmi Devi (42Y / F)</text>
   <text x="410" y="96" fill="#475569" font-family="Arial, sans-serif" font-size="12">Sample: 28 Nov 2026</text>
   <line x1="28" y1="112" x2="612" y2="112" stroke="#E2E8F0"/>
@@ -86,17 +86,17 @@ export const SAMPLE_LAB_LAKSHMI_SVG = toSvgDataUrl(`
   <text x="40" y="312" fill="#0F172A" font-family="Arial, sans-serif" font-size="14">Total WBC Count</text>
   <text x="290" y="312" fill="#16A34A" font-family="Arial, sans-serif" font-size="14" font-weight="bold">7,600 /µL</text>
   <text x="430" y="312" fill="#64748B" font-family="Arial, sans-serif" font-size="13">4,000 – 11,000 /µL</text>
-  <rect x="28" y="346" width="584" height="48" rx="10" fill="#F0FDFA" stroke="#0F766E"/>
-  <text x="44" y="375" fill="#0F766E" font-family="Arial, sans-serif" font-size="12" font-weight="bold">TSH mildly elevated; normal WBC rules out acute bacterial leukocytosis.</text>
+  <rect x="28" y="346" width="584" height="48" rx="10" fill="#EFF6FF" stroke="#0052CC"/>
+  <text x="44" y="375" fill="#0041A8" font-family="Arial, sans-serif" font-size="12" font-weight="bold">TSH mildly elevated; normal WBC rules out acute bacterial leukocytosis.</text>
 </svg>
 `);
 
 export const SAMPLE_LAB_ANANYA_SVG = toSvgDataUrl(`
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420">
   <rect width="640" height="420" fill="#FFFFFF"/>
-  <rect x="0" y="0" width="640" height="64" fill="#0F766E"/>
+  <rect x="0" y="0" width="640" height="64" fill="#0052CC"/>
   <text x="28" y="30" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="18" font-weight="bold">LAL PATHLABS · BENGALURU</text>
-  <text x="28" y="50" fill="#CCFBF1" font-family="Arial, sans-serif" font-size="12">Dengue Recovery Panel · Platelet Trend (Day 7)</text>
+  <text x="28" y="50" fill="#DBEAFE" font-family="Arial, sans-serif" font-size="12">Dengue Recovery Panel · Platelet Trend (Day 7)</text>
   <text x="28" y="96" fill="#0F172A" font-family="Arial, sans-serif" font-size="14" font-weight="bold">Patient: Ananya Sharma (29Y / F)</text>
   <text x="410" y="96" fill="#475569" font-family="Arial, sans-serif" font-size="12">Sample: 28 Nov 2026</text>
   <line x1="28" y1="112" x2="612" y2="112" stroke="#E2E8F0"/>

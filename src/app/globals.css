@@ -3,19 +3,29 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg-canvas: #F0FDFA;
+  --bg-canvas: #F8FAFC;
   --bg-surface: #FFFFFF;
+  --bg-subtle: #F1F5F9;
   --text-primary: #0F172A;
-  --accent-teal: #0F766E;
-  --accent-amber: #F59E0B;
-  --accent-green: #16A34A;
-  --accent-red: #DC2626;
+  --text-secondary: #475569;
+  --accent-solid: #0052CC;
+  --accent-hover: #0041A8;
+  --accent-soft: #EFF6FF;
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .dark {
-  --bg-canvas: #091315;
-  --bg-surface: #0F1D21;
-  --text-primary: #F1F5F9;
+  --bg-canvas: #090E17;
+  --bg-surface: #101827;
+  --bg-subtle: #172235;
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+  --accent-solid: #3B82F6;
+  --accent-hover: #2563EB;
+  --accent-soft: rgba(59, 130, 246, 0.14);
+  --border-subtle: rgba(248, 250, 252, 0.1);
 }
 
 @layer base {
@@ -31,7 +41,68 @@
   }
 }
 
-/* Pulsing waveform bars while typing/dictating */
+/* Elevation shadows (better-ui: shadows for elevation, borders for structure) */
+.shadow-card {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 4px 12px rgba(15, 23, 42, 0.04);
+}
+.dark .shadow-card {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.35),
+    0 4px 14px rgba(0, 0, 0, 0.28);
+}
+
+.shadow-float {
+  box-shadow:
+    0 4px 12px rgba(0, 82, 204, 0.14),
+    0 12px 28px rgba(15, 23, 42, 0.12);
+}
+
+/* Tactile press feedback (emil-design-eng & better-ui: 0.96 scale, explicit properties) */
+.btn-tactile {
+  transition-property: transform, background-color, border-color, color, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out);
+}
+.btn-tactile:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Modal and drawer entrances (never from scale(0), guarded by reduced motion) */
+@keyframes modalEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes sheetEnter {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes toastEnter {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
 @keyframes wavePulse {
   0%, 100% {
     transform: scaleY(0.35);
@@ -43,20 +114,31 @@
   }
 }
 
-.animate-wave-1 {
-  animation: wavePulse 0.9s ease-in-out infinite;
-}
-.animate-wave-2 {
-  animation: wavePulse 0.9s ease-in-out 0.15s infinite;
-}
-.animate-wave-3 {
-  animation: wavePulse 0.9s ease-in-out 0.3s infinite;
-}
-.animate-wave-4 {
-  animation: wavePulse 0.9s ease-in-out 0.45s infinite;
+@media (prefers-reduced-motion: no-preference) {
+  .animate-modal-in {
+    animation: modalEnter 200ms var(--ease-out) both;
+  }
+  .animate-sheet-in {
+    animation: sheetEnter 240ms var(--ease-drawer) both;
+  }
+  .animate-toast-in {
+    animation: toastEnter 180ms var(--ease-out) both;
+  }
+  .animate-wave-1 {
+    animation: wavePulse 0.9s ease-in-out infinite;
+  }
+  .animate-wave-2 {
+    animation: wavePulse 0.9s ease-in-out 0.15s infinite;
+  }
+  .animate-wave-3 {
+    animation: wavePulse 0.9s ease-in-out 0.3s infinite;
+  }
+  .animate-wave-4 {
+    animation: wavePulse 0.9s ease-in-out 0.45s infinite;
+  }
 }
 
-/* Custom subtle scrollbars */
+/* Subtle scrollbars */
 .okdoc-scroll::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -65,11 +147,11 @@
   background: transparent;
 }
 .okdoc-scroll::-webkit-scrollbar-thumb {
-  background: rgba(15, 118, 110, 0.22);
+  background: rgba(0, 82, 204, 0.18);
   border-radius: 9999px;
 }
 .okdoc-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(15, 118, 110, 0.42);
+  background: rgba(0, 82, 204, 0.35);
 }
 
 @media print {

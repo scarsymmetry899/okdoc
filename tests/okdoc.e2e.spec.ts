@@ -151,7 +151,7 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
       name: /HbA1c & Glycemic Profile/i,
     });
     await expect(previewDialog).toBeVisible();
-    await expect(previewDialog.getByText(/Key Report Findings/i)).toBeVisible();
+    await expect(previewDialog.getByText(/Key findings/i)).toBeVisible();
     await previewDialog.getByRole("button", { name: "Close preview" }).click();
 
     // Create + New Patient Case
@@ -242,7 +242,9 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     await page.getByRole("button", { name: /Review \/ Edit/i }).first().click();
     const reviewSheet = page.getByLabel("AI Structured Review");
     await expect(reviewSheet).toBeVisible();
-    await expect(reviewSheet.getByText(/Check this/i).first()).toBeVisible();
+    await expect(
+      reviewSheet.getByText(/Check this|Check dose/i).first()
+    ).toBeVisible();
 
     // Ensure no horizontal scroll overflow on mobile
     const overflowX = await page.evaluate(

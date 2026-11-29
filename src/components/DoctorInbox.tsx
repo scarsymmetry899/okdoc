@@ -10,7 +10,6 @@ import {
   Plus,
   RotateCcw,
   Search,
-  Sparkles,
   Stethoscope,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -56,7 +55,6 @@ export function DoctorInbox({
   const [filter, setFilter] = useState<FilterKey>("all");
   const [search, setSearch] = useState("");
 
-  // Per-case dictation drafts stored in memory so switching patients preserves text
   const [dictations, setDictations] = useState<Record<string, string>>({});
   const [isOrganizing, setIsOrganizing] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -66,23 +64,9 @@ export function DoctorInbox({
   const [newCaseOpen, setNewCaseOpen] = useState(false);
   const [sendModalVisit, setSendModalVisit] = useState<VisitNote | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [health, setHealth] = useState<{
-    gemini: boolean;
-    wisprFlow: boolean;
-    telegram: boolean;
-    resend: boolean;
-    mongodb: boolean;
-  } | null>(null);
 
   const dictationInputRef = useRef<HTMLTextAreaElement | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    fetch("/api/health")
-      .then((r) => r.json())
-      .then(setHealth)
-      .catch(() => {});
-  }, []);
 
   const showToast = useCallback(
     (message: string, undo?: { caseId: string; visitId: string }) => {
@@ -258,7 +242,6 @@ export function DoctorInbox({
     }
   };
 
-  // Keyboard shortcuts: Cmd+Enter structure, Cmd+S save, Cmd+Shift+Enter send
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
@@ -292,7 +275,7 @@ export function DoctorInbox({
     handleApproveAndSend,
   ]);
 
-  const handleCreateCase = async (payload: Parameters<typeof NewCaseModal>[0] extends never ? never : {
+  const handleCreateCase = async (payload: {
     name: string;
     age: number;
     gender: "M" | "F" | "Other";
@@ -334,7 +317,6 @@ export function DoctorInbox({
   const handleSelectCase = (c: PatientCase) => {
     setSelectedCaseId(c.id);
     setMobileView("case");
-    // If patient has a draft visit, load it in panel or keep panel closed until tapped
     const draftVisit = c.visits.find((v) => v.status === "draft") || null;
     setActiveVisit(draftVisit);
     setReviewOpen(false);
@@ -348,64 +330,47 @@ export function DoctorInbox({
       ? "Good afternoon, Dr. Kulkarni"
       : "Good evening, Dr. Kulkarni";
 
+  const firstWaitingId = cases.find((c) => c.status === "needs_reply")?.id;
+
   return (
-    <div className="h-screen flex flex-col overflow-hidden bg-[#F0FDFA] dark:bg-[#091315]">
-      {/* Global Top Bar */}
-      <header className="shrink-0 bg-white dark:bg-[#0F1D21] border-b border-teal-900/10 dark:border-slate-800 px-3 sm:px-5 py-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-2xl bg-[#0F766E] text-white flex items-center justify-center shadow-xs">
-              <Stethoscope className="w-5 h-5" />
+    <div className="h-screen flex flex-col overflow-hidden bg-[#F8FAFC] dark:bg-[#090E17]">
+      {/* Clean Top Bar */}
+      <header className="shrink-0 bg-white dark:bg-[#101827] border-b border-slate-200/80 dark:border-slate-800 px-4 sm:px-6 py-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="h-9 w-9 rounded-xl bg-[#0052CC] text-white flex items-center justify-center shrink-0">
+              <Stethoscope className="w-[18px] h-[18px]" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                  OkDoc
-                </h1>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950 text-[#0F766E] dark:text-teal-300 border border-teal-700/20">
-                  OPD Voice Inbox
-                </span>
-                {health && (
-                  <span
-                    title={
-                      health.gemini
-                        ? "Gemini Connected"
-                        : "Prototype Demo Parser (add GEMINI_API_KEY in .env.local for live Gemini AI)"
-                    }
-                    className="hidden md:inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
-                  >
-                    <Sparkles className="w-3 h-3 text-[#0F766E]" />
-                    {health.gemini ? "Gemini Live" : "Demo AI Ready"}
-                    {health.wisprFlow ? " · Wispr API" : ""}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+            <div className="min-w-0">
+              <h1 className="text-lg font-bold tracking-[-0.02em] leading-none text-slate-900 dark:text-slate-50">
+                OkDoc
+              </h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
                 <span suppressHydrationWarning>{greetingText}</span> ·{" "}
-                <strong className="text-amber-700 dark:text-amber-300">
+                <strong className="text-amber-700 dark:text-amber-300 tabular-nums">
                   {counts.waiting} waiting
                 </strong>{" "}
                 ·{" "}
-                <strong className="text-slate-700 dark:text-slate-200">
+                <strong className="text-slate-700 dark:text-slate-200 tabular-nums">
                   {counts.drafts} drafts
                 </strong>{" "}
                 ·{" "}
-                <strong className="text-[#16A34A] dark:text-green-400">
+                <strong className="text-emerald-700 dark:text-emerald-400 tabular-nums">
                   {counts.sent} sent today
                 </strong>
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setNewCaseOpen(true)}
-              className="min-h-12 px-4 rounded-2xl bg-[#0F766E] hover:bg-[#115E59] text-white text-sm font-semibold inline-flex items-center gap-2 shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="btn-tactile min-h-11 px-4 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-sm font-semibold inline-flex items-center gap-1.5 shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] focus-visible:ring-offset-2"
             >
               <Plus className="w-4 h-4" />
               <span className="hidden sm:inline">New Patient Case</span>
-              <span className="sm:hidden">New Case</span>
+              <span className="sm:hidden">New case</span>
             </button>
             <ThemeToggle />
           </div>
@@ -414,24 +379,23 @@ export function DoctorInbox({
 
       {/* Main Split Workspace */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        {/* Left Pane: Doctor Patient Inbox */}
+        {/* Left Pane: Calm Patient Inbox */}
         <aside
           aria-label="Patient Inbox"
           className={`${
             mobileView === "inbox" ? "flex" : "hidden lg:flex"
-          } w-full lg:w-[360px] xl:w-[390px] shrink-0 flex-col border-r border-teal-900/10 dark:border-slate-800 bg-white/75 dark:bg-[#0C171B]`}
+          } w-full lg:w-[350px] xl:w-[380px] shrink-0 flex-col border-r border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-[#0D1420]`}
         >
-          {/* Search + Filter Chips */}
-          <div className="p-3 sm:p-4 space-y-3 border-b border-teal-900/10 dark:border-slate-800">
+          <div className="p-3.5 space-y-3 border-b border-slate-100 dark:border-slate-800">
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search patient, complaint, phone…"
                 aria-label="Search patients"
-                className="w-full min-h-12 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 pl-10 pr-4 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900 pl-10 pr-4 text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
               />
             </div>
 
@@ -452,10 +416,10 @@ export function DoctorInbox({
                   key={chip.key}
                   type="button"
                   onClick={() => setFilter(chip.key)}
-                  className={`min-h-10 shrink-0 px-3 rounded-xl text-xs font-semibold border transition-colors ${
+                  className={`btn-tactile min-h-9 shrink-0 px-3 rounded-lg text-xs font-semibold tabular-nums ${
                     filter === chip.key
-                      ? "bg-[#0F766E] border-[#0F766E] text-white"
-                      : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-teal-50 dark:hover:bg-slate-800"
+                      ? "bg-[#0052CC] text-white"
+                      : "bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"
                   }`}
                 >
                   {chip.label}
@@ -466,58 +430,26 @@ export function DoctorInbox({
 
           {/* Patient Cards List */}
           <div className="flex-1 overflow-y-auto okdoc-scroll p-3 space-y-2.5 pb-24 lg:pb-6">
-            {/* Next Up Priority Card (inspired by clinical inbox triage) */}
-            {filter === "all" &&
-              !search.trim() &&
-              cases.find((c) => c.status === "needs_reply") &&
-              (() => {
-                const priority = cases.find((c) => c.status === "needs_reply")!;
-                return (
-                  <div className="rounded-2xl bg-gradient-to-br from-teal-50 to-white dark:from-teal-950/50 dark:to-[#0F1D21] border border-teal-700/25 p-3.5 shadow-xs space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#0F766E] dark:text-teal-300">
-                        Next up · Waiting reply
-                      </span>
-                      <span
-                        suppressHydrationWarning
-                        className="text-[11px] text-slate-500"
-                      >
-                        {formatTimeAgo(priority.lastActivityAt)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2.5">
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
-                          {priority.name}, {priority.age}Y ·{" "}
-                          {LANG_TAG[priority.preferredLanguage]}
-                        </p>
-                        <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-1 mt-0.5">
-                          {priority.lastPreview}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleSelectCase(priority);
-                          setTimeout(() => dictationInputRef.current?.focus(), 80);
-                        }}
-                        className="min-h-11 px-3.5 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 shadow-xs"
-                      >
-                        <Mic className="w-3.5 h-3.5" /> Reply by voice
-                      </button>
-                    </div>
-                  </div>
-                );
-              })()}
-
             {filteredCases.length === 0 ? (
-              <div className="rounded-2xl bg-white dark:bg-[#0F1D21] border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center space-y-2">
-                <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                  No matching patient cases
+              <div className="rounded-2xl bg-white dark:bg-[#101827] shadow-card p-6 text-center space-y-2">
+                <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                  No matching patients
                 </p>
                 <p className="text-xs text-slate-500">
-                  Try clearing your filter or tap &ldquo;New Patient Case&rdquo;.
+                  Clear your search filter or add a new patient case.
                 </p>
+                {filter !== "all" || search ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilter("all");
+                      setSearch("");
+                    }}
+                    className="btn-tactile mt-1 min-h-9 px-3 rounded-lg bg-blue-50 text-[#0052CC] text-xs font-semibold"
+                  >
+                    Clear filters
+                  </button>
+                ) : null}
               </div>
             ) : (
               filteredCases.map((c) => {
@@ -529,114 +461,137 @@ export function DoctorInbox({
                 const photoCount = c.attachments.filter(
                   (a) => a.kind === "wound_photo"
                 ).length;
+                const isFirstWaiting = c.id === firstWaitingId;
 
                 return (
-                  <button
+                  <div
                     key={c.id}
-                    type="button"
-                    onClick={() => handleSelectCase(c)}
-                    className={`w-full text-left rounded-2xl p-3.5 transition-all border shadow-xs ${
+                    className={`rounded-2xl transition-[background-color,box-shadow] duration-150 ${
                       statusMeta.edgeClass
                     } ${
                       selected
-                        ? "bg-teal-50/90 dark:bg-teal-950/50 border-[#0F766E] ring-1 ring-[#0F766E]/30"
-                        : "bg-white dark:bg-[#0F1D21] border-slate-200/80 dark:border-slate-800 hover:border-teal-700/40"
-                    } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]`}
+                        ? "bg-blue-50/80 dark:bg-blue-950/35 ring-1 ring-[#0052CC]/35 shadow-card"
+                        : "bg-white dark:bg-[#101827] shadow-card hover:bg-slate-50/80 dark:hover:bg-[#141E30]"
+                    }`}
                   >
-                    <div className="flex items-start gap-3">
-                      <div
-                        className={`h-11 w-11 rounded-2xl font-semibold text-sm flex items-center justify-center shrink-0 ${
-                          selected
-                            ? "bg-[#0F766E] text-white"
-                            : "bg-teal-100/80 dark:bg-teal-950 text-[#0F766E] dark:text-teal-300"
-                        }`}
-                      >
-                        {getInitials(c.name)}
-                      </div>
-
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
-                              {c.name}
-                            </span>
-                            <span className="text-xs text-slate-500 shrink-0">
-                              {c.age}Y
-                            </span>
-                          </div>
-                          <span
-                            suppressHydrationWarning
-                            className="text-[11px] text-slate-400 shrink-0"
-                          >
-                            {formatTimeAgo(c.lastActivityAt)}
-                          </span>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectCase(c)}
+                      className="w-full text-left p-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] rounded-2xl"
+                    >
+                      <div className="flex items-start gap-3">
+                        <div
+                          className={`h-10 w-10 rounded-xl font-semibold text-xs flex items-center justify-center shrink-0 ${
+                            selected
+                              ? "bg-[#0052CC] text-white"
+                              : "bg-blue-50 dark:bg-blue-950/60 text-[#0041A8] dark:text-blue-300"
+                          }`}
+                        >
+                          {getInitials(c.name)}
                         </div>
 
-                        <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
-                          {c.lastPreview}
-                        </p>
-
-                        <div className="flex items-center justify-between gap-2 pt-1">
-                          <div className="flex items-center gap-1.5 flex-wrap">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-semibold text-sm text-slate-900 dark:text-slate-50 truncate">
+                                {c.name}
+                              </span>
+                              <span className="text-xs text-slate-500 shrink-0 tabular-nums">
+                                {c.age}Y
+                              </span>
+                            </div>
                             <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${statusMeta.badgeClass}`}
+                              suppressHydrationWarning
+                              className="text-[11px] text-slate-400 shrink-0 tabular-nums"
                             >
-                              {c.status === "sent" ? (
-                                <CheckCircle2 className="w-3 h-3" />
-                              ) : c.status === "follow_up_today" ? (
-                                <CalendarClock className="w-3 h-3" />
-                              ) : (
-                                <AlertCircle className="w-3 h-3" />
-                              )}
-                              {statusMeta.label}
-                            </span>
-                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                              {LANG_TAG[c.preferredLanguage]}
+                              {formatTimeAgo(c.lastActivityAt)}
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-1.5 text-slate-400 shrink-0">
-                            {pdfCount > 0 && (
+                          <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+                            {c.lastPreview}
+                          </p>
+
+                          <div className="flex items-center justify-between gap-2 pt-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <span
-                                className="inline-flex items-center gap-0.5 text-[11px]"
-                                title={`${pdfCount} lab PDF(s)`}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${statusMeta.badgeClass}`}
                               >
-                                <FileText className="w-3.5 h-3.5 text-[#0F766E]" />
-                                {pdfCount}
+                                {c.status === "sent" ? (
+                                  <CheckCircle2 className="w-3 h-3" />
+                                ) : c.status === "follow_up_today" ? (
+                                  <CalendarClock className="w-3 h-3" />
+                                ) : (
+                                  <AlertCircle className="w-3 h-3" />
+                                )}
+                                {statusMeta.label}
                               </span>
-                            )}
-                            {photoCount > 0 && (
-                              <span
-                                className="inline-flex items-center gap-0.5 text-[11px]"
-                                title={`${photoCount} wound photo(s)`}
-                              >
-                                <ImageIcon className="w-3.5 h-3.5 text-amber-600" />
-                                {photoCount}
+                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                                {LANG_TAG[c.preferredLanguage]}
                               </span>
-                            )}
+                            </div>
+
+                            <div className="flex items-center gap-2 text-slate-400 shrink-0 tabular-nums">
+                              {pdfCount > 0 && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 text-[11px]"
+                                  title={`${pdfCount} lab PDF(s)`}
+                                >
+                                  <FileText className="w-3.5 h-3.5 text-[#0052CC] dark:text-blue-400" />
+                                  {pdfCount}
+                                </span>
+                              )}
+                              {photoCount > 0 && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 text-[11px]"
+                                  title={`${photoCount} wound photo(s)`}
+                                >
+                                  <ImageIcon className="w-3.5 h-3.5 text-amber-600" />
+                                  {photoCount}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </div>
-                    </div>
-                  </button>
+                    </button>
+
+                    {isFirstWaiting && (
+                      <div className="px-3.5 pb-3 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSelectCase(c);
+                            setTimeout(
+                              () => dictationInputRef.current?.focus(),
+                              80
+                            );
+                          }}
+                          className="btn-tactile min-h-9 px-3 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                        >
+                          <Mic className="w-3.5 h-3.5" /> Reply by voice
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 );
               })
             )}
           </div>
 
-          {/* Floating Mic Button for New Case / Quick Dictation on Mobile Inbox */}
+          {/* Mobile Floating Mic Button */}
           <button
             type="button"
             onClick={() => setNewCaseOpen(true)}
             aria-label="New case and quick dictation"
-            className="lg:hidden fixed bottom-6 right-5 z-30 h-14 px-5 rounded-full bg-[#0F766E] hover:bg-[#115E59] text-white font-semibold text-sm shadow-xl inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            className="btn-tactile lg:hidden fixed bottom-6 right-5 z-30 h-13 px-5 rounded-full bg-[#0052CC] hover:bg-[#0041A8] text-white font-semibold text-sm shadow-float inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
           >
-            <Mic className="w-5 h-5" />
-            <span>Quick Dictate</span>
+            <Mic className="w-4 h-4" />
+            <span>Quick dictate</span>
           </button>
         </aside>
 
-        {/* Center Pane: Active Patient Case Workspace */}
+        {/* Center Pane: Patient Case Workspace */}
         <main
           className={`${
             mobileView === "case" ? "flex" : "hidden lg:flex"
@@ -666,7 +621,7 @@ export function DoctorInbox({
           ) : (
             <div className="flex-1 flex items-center justify-center p-8 text-center">
               <p className="text-sm text-slate-500">
-                Select a patient case from the inbox or create a new one.
+                Select a patient case or create a new one.
               </p>
             </div>
           )}
@@ -725,7 +680,7 @@ export function DoctorInbox({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 rounded-2xl bg-slate-900 dark:bg-slate-800 text-white px-4 py-3 shadow-2xl border border-slate-700 max-w-[92vw]"
+          className="animate-toast-in fixed bottom-5 left-1/2 z-50 flex items-center gap-3 rounded-2xl bg-slate-900 dark:bg-slate-800 text-white px-4 py-3 shadow-float ring-1 ring-white/10 max-w-[92vw]"
         >
           <span className="text-sm font-medium">{toast.message}</span>
           {toast.undoCaseId && toast.undoVisitId && (
@@ -734,7 +689,7 @@ export function DoctorInbox({
               onClick={() =>
                 handleUndoSend(toast.undoCaseId!, toast.undoVisitId!)
               }
-              className="min-h-9 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1 shrink-0"
+              className="btn-tactile min-h-9 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold inline-flex items-center gap-1 shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5" /> Undo (5s)
             </button>

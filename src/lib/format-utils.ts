@@ -46,27 +46,27 @@ export const INBOX_STATUS_META: Record<
 > = {
   needs_reply: {
     label: "Needs reply",
-    edgeClass: "border-l-4 border-l-amber-500",
+    edgeClass: "border-l-[3px] border-l-amber-500",
     badgeClass:
-      "bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200 border border-amber-300 dark:border-amber-700",
+      "bg-amber-50 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200 ring-1 ring-amber-200 dark:ring-amber-800/70",
   },
   draft: {
     label: "Draft",
-    edgeClass: "border-l-4 border-l-amber-500",
+    edgeClass: "border-l-[3px] border-l-amber-500",
     badgeClass:
-      "bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200 border border-amber-300 dark:border-amber-700",
+      "bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200 ring-1 ring-amber-200 dark:ring-amber-800/70",
   },
   follow_up_today: {
     label: "Follow-up today",
-    edgeClass: "border-l-4 border-l-teal-700",
+    edgeClass: "border-l-[3px] border-l-[#0052CC] dark:border-l-blue-500",
     badgeClass:
-      "bg-teal-100 text-teal-900 dark:bg-teal-950/60 dark:text-teal-200 border border-teal-300 dark:border-teal-700",
+      "bg-blue-50 text-[#0041A8] dark:bg-blue-950/60 dark:text-blue-200 ring-1 ring-blue-200 dark:ring-blue-800/70",
   },
   sent: {
     label: "Sent",
-    edgeClass: "border-l-4 border-l-green-600",
+    edgeClass: "border-l-[3px] border-l-emerald-600",
     badgeClass:
-      "bg-green-100 text-green-900 dark:bg-green-950/60 dark:text-green-200 border border-green-300 dark:border-green-700",
+      "bg-emerald-50 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200 ring-1 ring-emerald-200 dark:ring-emerald-800/70",
   },
 };
 
@@ -77,17 +77,17 @@ export const VISIT_STATUS_META: Record<
   draft: {
     label: "Draft",
     className:
-      "bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700",
+      "bg-amber-50 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:ring-amber-800/70",
   },
   saved: {
     label: "Saved",
     className:
-      "bg-teal-100 text-teal-900 border border-teal-300 dark:bg-teal-950/60 dark:text-teal-200 dark:border-teal-700",
+      "bg-blue-50 text-[#0041A8] ring-1 ring-blue-200 dark:bg-blue-950/60 dark:text-blue-200 dark:ring-blue-800/70",
   },
   sent: {
-    label: "Sent to Patient",
+    label: "Sent to patient",
     className:
-      "bg-green-100 text-green-900 border border-green-300 dark:bg-green-950/60 dark:text-green-200 dark:border-green-700",
+      "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:ring-emerald-800/70",
   },
 };
 

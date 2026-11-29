@@ -25,15 +25,15 @@ const notoTelugu = Noto_Sans_Telugu({
 export const metadata: Metadata = {
   title: "OkDoc — Voice-First Clinical Inbox & Patient Care Workspace",
   description:
-    "Speak once between OPD rooms using Wispr Flow. OkDoc structures clinical notes with Gemini AI and shares clear care instructions in English, Hindi, or Telugu.",
+    "Speak once between OPD rooms, wards, or before surgery using Wispr Flow. OkDoc structures clinical notes with Gemini AI and shares clear care instructions in English, Hindi, or Telugu.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F0FDFA" },
-    { media: "(prefers-color-scheme: dark)", color: "#091315" },
+    { media: "(prefers-color-scheme: light)", color: "#F8FAFC" },
+    { media: "(prefers-color-scheme: dark)", color: "#090E17" },
   ],
 };
 
@@ -62,7 +62,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-full bg-[#F0FDFA] text-[#0F172A] dark:bg-[#091315] dark:text-slate-100 transition-colors">
+      <body className="min-h-full bg-[#F8FAFC] text-[#0F172A] dark:bg-[#090E17] dark:text-slate-50 selection:bg-blue-100 selection:text-blue-950 dark:selection:bg-blue-900 dark:selection:text-blue-50">
         {children}
       </body>
     </html>

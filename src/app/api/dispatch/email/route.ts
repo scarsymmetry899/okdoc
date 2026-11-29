@@ -35,16 +35,16 @@ function buildEmailHtml(
     .join("");
 
   return `
-  <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;background:#f0fdfa;padding:24px;border-radius:16px;color:#0f172a;">
-    <div style="background:#0f766e;color:#ffffff;padding:18px 20px;border-radius:12px;">
+  <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;background:#f8fafc;padding:24px;border-radius:16px;color:#0f172a;">
+    <div style="background:#0052cc;color:#ffffff;padding:18px 20px;border-radius:12px;">
       <div style="font-size:12px;opacity:0.85;">${escapeHtml(patient.clinicName)}</div>
       <h2 style="margin:4px 0 0;font-size:20px;">Care Summary from ${escapeHtml(patient.doctorName)}</h2>
     </div>
-    <div style="background:#ffffff;padding:20px;border-radius:12px;margin-top:16px;">
+    <div style="background:#ffffff;padding:20px;border-radius:12px;margin-top:16px;border:1px solid #e2e8f0;">
       <p style="font-size:16px;font-weight:bold;margin-top:0;">${escapeHtml(summary.greeting)}</p>
       <p style="font-size:15px;line-height:1.55;color:#334155;">${escapeHtml(summary.summaryText)}</p>
 
-      <h3 style="color:#0f766e;font-size:15px;margin-top:20px;">Medicines</h3>
+      <h3 style="color:#0052cc;font-size:15px;margin-top:20px;">Medicines</h3>
       <table style="width:100%;border-collapse:collapse;font-size:14px;">
         <thead>
           <tr style="background:#f8fafc;text-align:left;">
@@ -56,7 +56,7 @@ function buildEmailHtml(
         <tbody>${medsRows}</tbody>
       </table>
 
-      <h3 style="color:#0f766e;font-size:15px;margin-top:20px;">Care Instructions</h3>
+      <h3 style="color:#0052cc;font-size:15px;margin-top:20px;">Care Instructions</h3>
       <ul style="padding-left:18px;line-height:1.5;font-size:14px;color:#334155;">${careItems}</ul>
 
       <div style="background:#fef3c7;border-left:4px solid #f59e0b;padding:12px 14px;border-radius:8px;margin-top:18px;">
@@ -70,7 +70,7 @@ function buildEmailHtml(
       </div>
 
       <div style="margin-top:22px;text-align:center;">
-        <a href="${escapeHtml(shareUrl)}" style="display:inline-block;background:#0f766e;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:bold;">Open Interactive OkDoc Care View</a>
+        <a href="${escapeHtml(shareUrl)}" style="display:inline-block;background:#0052cc;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:bold;">Open Interactive OkDoc Care View</a>
       </div>
     </div>
   </div>`;
