@@ -28,6 +28,40 @@ function normalizeMongoUri(raw?: string): string | null {
   return null;
 }
 
+async function resolveSrvUriViaGoogleDns(srvUri: string): Promise<string | null> {
+  try {
+    const parsed = new URL(srvUri);
+    const host = parsed.hostname;
+    const resolver = new dns.promises.Resolver();
+    resolver.setServers(["8.8.8.8", "1.1.1.1"]);
+
+    const [srvRecords, txtRecords] = await Promise.all([
+      resolver.resolveSrv(`_mongodb._tcp.${host}`),
+      resolver.resolveTxt(host).catch(() => [] as string[][]),
+    ]);
+    if (!srvRecords.length) return null;
+
+    const hosts = srvRecords.map((r) => `${r.name}:${r.port}`).join(",");
+    const params = new URLSearchParams(parsed.searchParams);
+    for (const chunks of txtRecords) {
+      const txtParams = new URLSearchParams(chunks.join(""));
+      txtParams.forEach((v, k) => {
+        if (!params.has(k)) params.set(k, v);
+      });
+    }
+    if (!params.has("tls") && !params.has("ssl")) {
+      params.set("tls", "true");
+    }
+    const auth = parsed.username
+      ? `${parsed.username}:${parsed.password}@`
+      : "";
+    const dbPath = parsed.pathname && parsed.pathname !== "/" ? parsed.pathname : "/";
+    return `mongodb://${auth}${hosts}${dbPath}?${params.toString()}`;
+  } catch {
+    return null;
+  }
+}
+
 async function getMongoCollection() {
   if (
     globalForStore.__okdocMongoRetryAfter &&
@@ -47,19 +81,28 @@ async function getMongoCollection() {
     return null;
   }
 
+  const connectWithUri = async (targetUri: string) => {
+    const client = new MongoClient(targetUri, {
+      serverSelectionTimeoutMS: 5000,
+    });
+    await client.connect();
+    return client;
+  };
+
   try {
-    if (uri.startsWith("mongodb+srv://")) {
-      try {
-        dns.setServers(["8.8.8.8", "1.1.1.1"]);
-      } catch {
-        // Ignore if environment disallows custom DNS servers
-      }
-    }
     if (!globalForStore.__okdocMongoClient) {
-      globalForStore.__okdocMongoClient = new MongoClient(uri, {
-        serverSelectionTimeoutMS: 4000,
-      });
-      await globalForStore.__okdocMongoClient.connect();
+      try {
+        globalForStore.__okdocMongoClient = await connectWithUri(uri);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (uri.startsWith("mongodb+srv://") && msg.includes("querySrv")) {
+          const standardUri = await resolveSrvUriViaGoogleDns(uri);
+          if (!standardUri) throw err;
+          globalForStore.__okdocMongoClient = await connectWithUri(standardUri);
+        } else {
+          throw err;
+        }
+      }
     }
     const dbName = process.env.MONGODB_DB?.trim() || "okdoc";
     const db = globalForStore.__okdocMongoClient.db(dbName);
@@ -110,7 +153,7 @@ export async function listCases(): Promise<PatientCase[]> {
     const docs = await col.find({}, { projection: { _id: 0 } }).toArray();
     if (docs.length === 0) {
       const seeded = createSeedCases();
-      await col.insertMany(seeded);
+      await col.insertMany(seeded.map((s) => ({ ...s })));
       return seeded;
     }
     return docs.sort(
@@ -248,7 +291,7 @@ export async function resetSeedStore(): Promise<PatientCase[]> {
   const col = await getMongoCollection();
   if (col) {
     await col.deleteMany({});
-    await col.insertMany(seeded);
+    await col.insertMany(seeded.map((s) => ({ ...s })));
     return seeded;
   }
   await writeLocalCases(seeded);
