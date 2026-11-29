@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const externalBaseUrl = process.env.PLAYWRIGHT_BASE_URL;
+
 export default defineConfig({
   testDir: "./tests",
   timeout: 60_000,
@@ -8,7 +10,7 @@ export default defineConfig({
   retries: 0,
   reporter: [["list"]],
   use: {
-    baseURL: "http://127.0.0.1:3065",
+    baseURL: externalBaseUrl || "http://127.0.0.1:3065",
     trace: "on-first-retry",
   },
   projects: [
@@ -17,10 +19,14 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
   ],
-  webServer: {
-    command: "npm run start -- -p 3065",
-    url: "http://127.0.0.1:3065/api/health",
-    reuseExistingServer: false,
-    timeout: 60_000,
-  },
+  ...(externalBaseUrl
+    ? {}
+    : {
+        webServer: {
+          command: "npm run start -- -p 3065",
+          url: "http://127.0.0.1:3065/api/health",
+          reuseExistingServer: false,
+          timeout: 60_000,
+        },
+      }),
 });
