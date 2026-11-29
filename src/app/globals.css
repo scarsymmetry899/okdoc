@@ -1,26 +1,86 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg-canvas: #F0FDFA;
+  --bg-surface: #FFFFFF;
+  --text-primary: #0F172A;
+  --accent-teal: #0F766E;
+  --accent-amber: #F59E0B;
+  --accent-green: #16A34A;
+  --accent-red: #DC2626;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+.dark {
+  --bg-canvas: #091315;
+  --bg-surface: #0F1D21;
+  --text-primary: #F1F5F9;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-inter), var(--font-noto-devanagari), var(--font-noto-telugu), system-ui, -apple-system, sans-serif;
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Pulsing waveform bars while typing/dictating */
+@keyframes wavePulse {
+  0%, 100% {
+    transform: scaleY(0.35);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.animate-wave-1 {
+  animation: wavePulse 0.9s ease-in-out infinite;
+}
+.animate-wave-2 {
+  animation: wavePulse 0.9s ease-in-out 0.15s infinite;
+}
+.animate-wave-3 {
+  animation: wavePulse 0.9s ease-in-out 0.3s infinite;
+}
+.animate-wave-4 {
+  animation: wavePulse 0.9s ease-in-out 0.45s infinite;
+}
+
+/* Custom subtle scrollbars */
+.okdoc-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.okdoc-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.okdoc-scroll::-webkit-scrollbar-thumb {
+  background: rgba(15, 118, 110, 0.22);
+  border-radius: 9999px;
+}
+.okdoc-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 118, 110, 0.42);
+}
+
+@media print {
+  body {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
 }

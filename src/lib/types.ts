@@ -1,0 +1,140 @@
+export type Language = "en" | "hi" | "te";
+
+export type VisitStatus = "draft" | "saved" | "sent";
+
+export type CaseInboxStatus =
+  | "needs_reply"
+  | "draft"
+  | "follow_up_today"
+  | "sent";
+
+export type FoodRelation = "before_food" | "after_food" | "with_food" | "anytime";
+
+export interface MedicineTiming {
+  morning: boolean;
+  afternoon: boolean;
+  night: boolean;
+  relation: FoodRelation;
+}
+
+export interface MedicineItem {
+  id: string;
+  name: string;
+  dose: string;
+  frequencyCode: string; // e.g. "1-0-1", "1-0-0", "0-0-1", "SOS"
+  timing: MedicineTiming;
+  duration: string;
+  instructions?: string;
+  lowConfidence?: boolean;
+}
+
+export interface LocalizedMedicineGuide {
+  name: string;
+  dose: string;
+  scheduleText: string;
+  timingSlots: ("morning" | "afternoon" | "night")[];
+  relationText: string;
+  durationText: string;
+  instructions: string;
+}
+
+export interface LocalizedSummary {
+  language: Language;
+  greeting: string;
+  summaryText: string;
+  careInstructions: string[];
+  medicineGuide: LocalizedMedicineGuide[];
+  followUpNote: string;
+  redFlagsTitle: string;
+  redFlags: string[];
+}
+
+export interface StructuredClinicalNote {
+  chiefComplaint: string;
+  diagnosis: string;
+  medicines: MedicineItem[];
+  followUpDate: string;
+  consultTimings: string;
+  nextSteps: string[];
+  testsOrdered: string[];
+  redFlags: string[];
+  lowConfidenceFields: string[];
+  doctorApproved: boolean;
+  summaries: Record<Language, LocalizedSummary>;
+}
+
+export interface DispatchRecord {
+  id: string;
+  channel: "telegram" | "email" | "copy" | "print";
+  sentAt: string;
+  recipient?: string;
+  language: Language;
+  mode: "live" | "preview";
+  messagePreview?: string;
+}
+
+export interface VisitNote {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  sentAt?: string;
+  status: VisitStatus;
+  rawDictation: string;
+  sourceMode: "opd" | "teleconsult";
+  structured: StructuredClinicalNote;
+  dispatchHistory: DispatchRecord[];
+  aiEngine?: "gemini" | "demo";
+}
+
+export interface PatientAttachment {
+  id: string;
+  title: string;
+  kind: "lab_pdf" | "wound_photo" | "prescription";
+  fileName: string;
+  mimeType: string;
+  dataUrl: string;
+  uploadedAt: string;
+  summaryTag?: string;
+  highlights?: string[];
+}
+
+export interface PatientMessage {
+  id: string;
+  sender: "patient" | "doctor";
+  text: string;
+  sentAt: string;
+  channel?: "whatsapp_legacy" | "telegram" | "portal";
+}
+
+export interface PatientCase {
+  id: string;
+  shareToken: string;
+  name: string;
+  age: number;
+  gender: "M" | "F" | "Other";
+  preferredLanguage: Language;
+  phone: string;
+  email?: string;
+  telegramChatId?: string;
+  visitType: "teleconsult" | "opd";
+  doctorName: string;
+  clinicName: string;
+  availableTimings: string;
+  nextFollowUp?: string;
+  status: CaseInboxStatus;
+  lastActivityAt: string;
+  lastPreview: string;
+  sampleDictations: { label: string; text: string }[];
+  attachments: PatientAttachment[];
+  messages: PatientMessage[];
+  visits: VisitNote[];
+}
+
+export const LANGUAGE_LABELS: Record<
+  Language,
+  { short: string; name: string; nativeName: string; speechLang: string }
+> = {
+  en: { short: "EN", name: "English", nativeName: "English", speechLang: "en-IN" },
+  hi: { short: "HI", name: "Hindi", nativeName: "हिन्दी", speechLang: "hi-IN" },
+  te: { short: "TE", name: "Telugu", nativeName: "తెలుగు", speechLang: "te-IN" },
+};

@@ -1,0 +1,217 @@
+import { expect, test } from "@playwright/test";
+
+test.describe("OkDoc End-to-End Clinical Workflow", () => {
+  test.beforeEach(async ({ request }) => {
+    // Reset demo seed before each test for deterministic state
+    const res = await request.post("/api/cases", {
+      data: { action: "reset_demo" },
+    });
+    expect(res.ok()).toBeTruthy();
+  });
+
+  test("1. Inbox triage, dark mode, search/filter, and Wispr Flow auto-focus", async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (e) => pageErrors.push(e.message));
+
+    await page.goto("/");
+
+    // Greeting & counters visible
+    await expect(page.getByRole("heading", { name: "OkDoc" })).toBeVisible();
+    await expect(page.getByText(/waiting/i).first()).toBeVisible();
+    await expect(page.getByText(/drafts/i).first()).toBeVisible();
+    await expect(page.getByText(/sent today/i).first()).toBeVisible();
+
+    // 3 sample Indian patient cases loaded
+    await expect(page.getByText("Ramesh Kumar").first()).toBeVisible();
+    await expect(page.getByText("Lakshmi Devi").first()).toBeVisible();
+    await expect(page.getByText("Ananya Sharma").first()).toBeVisible();
+
+    // Filter chips work
+    await page.getByRole("button", { name: /Drafts \(/i }).click();
+    await expect(page.getByText("Lakshmi Devi").first()).toBeVisible();
+    await expect(page.getByText("Ananya Sharma")).toHaveCount(0);
+
+    await page.getByRole("button", { name: /All \(/i }).click();
+    await expect(page.getByText("Ananya Sharma").first()).toBeVisible();
+
+    // Search works
+    const searchBox = page.getByLabel("Search patients");
+    await searchBox.fill("Lakshmi");
+    await expect(page.getByText("Lakshmi Devi").first()).toBeVisible();
+    await searchBox.fill("");
+
+    // Dark mode toggle updates root class
+    await page.getByRole("button", { name: /Toggle dark mode/i }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await page.getByRole("button", { name: /Toggle dark mode/i }).click();
+    await expect(page.locator("html")).not.toHaveClass(/dark/);
+
+    // Next up "Reply by voice" focuses Wispr Flow dictation textarea
+    await page.getByRole("button", { name: /Reply by voice/i }).click();
+    const dictationBox = page.getByLabel(
+      /Hold Wispr Flow and speak naturally/i
+    );
+    await expect(dictationBox).toBeFocused();
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("2. Dictate sample note, structure with AI, edit fields, save draft, send & 5s Undo", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const pageErrors: string[] = [];
+    page.on("pageerror", (e) => pageErrors.push(e.message));
+
+    await page.goto("/");
+
+    // Use 1-click sample dictation
+    await page.getByRole("button", { name: /Try sample dictation #1/i }).click();
+    const dictationBox = page.getByLabel(
+      /Hold Wispr Flow and speak naturally/i
+    );
+    await expect(dictationBox).not.toHaveValue("");
+    await expect(page.getByText(/\d+ words/)).toBeVisible();
+
+    // Structure & Prepare Summary
+    await page
+      .getByRole("button", { name: /Structure & Prepare Summary/i })
+      .click();
+
+    // Wait for AI Structured Review panel to show editable sections
+    const reviewPanel = page.getByLabel("AI Structured Review");
+    await expect(reviewPanel).toBeVisible();
+    await expect(
+      reviewPanel.getByText("Chief Complaint / Context")
+    ).toBeVisible({ timeout: 45_000 });
+    await expect(
+      reviewPanel.getByText("Diagnosis / Clinical Impression")
+    ).toBeVisible();
+    await expect(
+      reviewPanel.getByText("Red-Flag Warning Signs")
+    ).toBeVisible();
+
+    // Toggle collapsible original note
+    await reviewPanel
+      .getByRole("button", { name: /Original dictated note/i })
+      .click();
+    await expect(reviewPanel.getByText(/HbA1c 8\.4/i).first()).toBeVisible();
+
+    // Save draft
+    await reviewPanel.getByRole("button", { name: "Save draft" }).click();
+    await expect(
+      page.getByText("Draft saved to patient timeline")
+    ).toBeVisible();
+
+    // Approve & Send -> opens Send Care Summary modal
+    await reviewPanel.getByRole("button", { name: /Approve & Send/i }).click();
+    const sendModal = page.getByRole("dialog", {
+      name: /Send Care Summary to Patient/i,
+    });
+    await expect(sendModal).toBeVisible();
+
+    // Switch preview languages EN / HI / TE and Care Sheet tab
+    await sendModal.getByRole("button", { name: "हिन्दी" }).click();
+    await sendModal
+      .getByRole("button", { name: "Care Sheet", exact: true })
+      .click();
+    await expect(sendModal.getByText(/Morn/i)).toBeVisible();
+    await sendModal.getByRole("button", { name: "Phone Bubble" }).click();
+
+    // Copy & mark sent (avoids spamming external Telegram in E2E while exercising live PATCH + Undo)
+    await sendModal.getByRole("button", { name: "Copy" }).click();
+    await expect(sendModal.getByText(/Sent to Ramesh Kumar on Copy/i)).toBeVisible();
+
+    // Close modal and verify 5s Undo toast works
+    await sendModal.getByRole("button", { name: "Close send modal" }).click();
+    const undoBtn = page.getByRole("button", { name: /Undo \(5s\)/i });
+    await expect(undoBtn).toBeVisible();
+    await undoBtn.click();
+    await expect(
+      page.getByText("Send undone — reverted to Saved")
+    ).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("3. Create new patient case, preview attachment, and open public Patient Care View", async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (e) => pageErrors.push(e.message));
+
+    await page.goto("/");
+
+    // Preview pre-loaded Lab PDF attachment on Ramesh Kumar
+    await page.getByRole("button", { name: /HbA1c & Glycemic Profile/i }).click();
+    const previewDialog = page.getByRole("dialog", {
+      name: /HbA1c & Glycemic Profile/i,
+    });
+    await expect(previewDialog).toBeVisible();
+    await expect(previewDialog.getByText(/Key Report Findings/i)).toBeVisible();
+    await previewDialog.getByRole("button", { name: "Close preview" }).click();
+
+    // Create + New Patient Case
+    await page.getByRole("button", { name: /New Patient Case/i }).click();
+    const newDialog = page.getByRole("dialog", { name: /New Patient Case/i });
+    await expect(newDialog).toBeVisible();
+    await newDialog.getByPlaceholder(/Suresh Reddy/i).fill("Kiran Verma");
+    await newDialog.getByRole("button", { name: /తెలుగు \(Telugu\)/i }).click();
+    await newDialog.getByRole("button", { name: /Open Case & Dictate/i }).click();
+
+    await expect(page.getByText("Case opened for Kiran Verma")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Kiran Verma" })
+    ).toBeVisible();
+
+    // Visit Public Patient Care View (no login required)
+    await page.goto("/patient/ramesh-kumar-opd");
+    await expect(
+      page.getByRole("heading", { name: /Ramesh Kumar, 54Y/i })
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: /Call|कॉल|కాల్/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Listen|सुनें|వినండి/i })).toBeVisible();
+
+    // Switch patient view language across EN, HI, TE
+    await page.getByRole("button", { name: "English" }).click();
+    await expect(page.getByText("Your Medicine Schedule")).toBeVisible();
+    await expect(page.getByText("Go to hospital immediately if:")).toBeVisible();
+    await page.getByRole("button", { name: "తెలుగు" }).click();
+    await expect(page.getByText("మీ మందుల సమయ పట్టిక")).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("4. Mobile viewport (390x844) one-handed navigation & bottom sheet review", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+
+    // On mobile, inbox is visible first with Quick Dictate floating button
+    await expect(
+      page.getByRole("button", { name: /New case and quick dictation/i })
+    ).toBeVisible();
+
+    // Tap Lakshmi Devi -> enters mobile patient view
+    await page.getByRole("button", { name: /Lakshmi Devi/i }).first().click();
+    await expect(
+      page.getByRole("button", { name: "Back to patient inbox" })
+    ).toBeVisible();
+
+    // Open saved/draft visit review as mobile bottom sheet
+    await page.getByRole("button", { name: /Review \/ Edit/i }).first().click();
+    const reviewSheet = page.getByLabel("AI Structured Review");
+    await expect(reviewSheet).toBeVisible();
+    await expect(reviewSheet.getByText(/Check this/i).first()).toBeVisible();
+
+    // Ensure no horizontal scroll overflow on mobile
+    const overflowX = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(overflowX).toBeFalsy();
+  });
+});

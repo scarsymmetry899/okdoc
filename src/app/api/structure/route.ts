@@ -1,0 +1,89 @@
+import { NextRequest, NextResponse } from "next/server";
+import { structureClinicalDictation } from "@/lib/gemini";
+import { getCaseById, saveCase } from "@/lib/store";
+import { VisitNote } from "@/lib/types";
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const { caseId, rawDictation, visitId } = body as {
+      caseId?: string;
+      rawDictation?: string;
+      visitId?: string;
+    };
+
+    if (!caseId || !rawDictation?.trim()) {
+      return NextResponse.json(
+        { error: "caseId and rawDictation are required" },
+        { status: 400 }
+      );
+    }
+
+    const patientCase = await getCaseById(caseId);
+    if (!patientCase) {
+      return NextResponse.json(
+        { error: "Patient case not found" },
+        { status: 404 }
+      );
+    }
+
+    const { structured, engine } = await structureClinicalDictation(
+      rawDictation,
+      patientCase
+    );
+
+    const now = new Date().toISOString();
+    const existingIdx = visitId
+      ? patientCase.visits.findIndex((v) => v.id === visitId)
+      : -1;
+
+    const visit: VisitNote =
+      existingIdx >= 0
+        ? {
+            ...patientCase.visits[existingIdx],
+            rawDictation: rawDictation.trim(),
+            structured,
+            aiEngine: engine,
+            status: "draft",
+            updatedAt: now,
+          }
+        : {
+            id: `visit-${Date.now()}`,
+            createdAt: now,
+            updatedAt: now,
+            status: "draft",
+            rawDictation: rawDictation.trim(),
+            sourceMode: patientCase.visitType,
+            structured,
+            dispatchHistory: [],
+            aiEngine: engine,
+          };
+
+    const nextVisits = [...patientCase.visits];
+    if (existingIdx >= 0) {
+      nextVisits[existingIdx] = visit;
+    } else {
+      nextVisits.unshift(visit);
+    }
+
+    const updatedCase = await saveCase({
+      ...patientCase,
+      visits: nextVisits,
+      status: "draft",
+      lastActivityAt: now,
+      lastPreview: `Draft structured · ${structured.diagnosis}`,
+    });
+
+    return NextResponse.json({
+      visit,
+      patientCase: updatedCase,
+      engine,
+    });
+  } catch (err) {
+    console.error("POST /api/structure error:", err);
+    return NextResponse.json(
+      { error: "Failed to structure clinical dictation" },
+      { status: 500 }
+    );
+  }
+}

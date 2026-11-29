@@ -1,36 +1,163 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# OkDoc — Voice-First Clinical Inbox & Multilingual Patient Care Workspace
+
+> **Speak once between OPD rooms.** OkDoc turns short natural voice notes from Indian OPD and tele-consult doctors into structured clinical records and clear, plain-language care views for patients in **English**, **Hindi (हिन्दी)**, and **Telugu (తెలుగు)**.
+
+---
+
+## Why OkDoc?
+
+Most Indian doctors run busy OPD clinics and patient chats simultaneously—juggling lab PDFs, wound photos, and follow-up questions across notebooks, clinic software, and chat threads. Typing the same update three times slows down consultations and pushes documentation to midnight.
+
+**OkDoc solves this with a single 20–45 second voice-first workflow:**
+1. Open the patient's case (all lab PDFs, wound photos, messages, and past notes live together).
+2. Hold **Wispr Flow** (or use the built-in voice recorder / sample dictation) and speak naturally in mixed English, Hindi, or Telugu.
+3. **Gemini AI** structures the note into editable clinical fields and generates plain-language care summaries in English, Hindi, and Telugu.
+4. Doctor reviews, edits if needed, approves, and dispatches via **Telegram**, **Email (Resend)**, **Copy**, or **Print Care Sheet**—giving the patient an instant, no-login care link.
+
+---
+
+## Core Features
+
+### 1. Unified Doctor Inbox (Desktop Split View & Mobile-First)
+- **Triage & Counters:** Greeting header with live `waiting`, `drafts`, and `sent today` counters.
+- **Priority "Next up" Card:** Highlights waiting cases with a 1-tap **"Reply by voice"** button that auto-focuses the dictation box.
+- **Filters & Search:** Filter by `All`, `Needs reply`, `Drafts`, `Follow-ups`, and `Sent`, or search by patient name, complaint, or phone.
+- **Pre-loaded Sample Cases:**
+  - **Ramesh Kumar** (54M, Hindi, Tele-consult — Diabetic foot ulcer + HbA1c 8.4% PDF + Day-5 wound photo)
+  - **Lakshmi Devi** (42F, Telugu, In-clinic OPD — Hypothyroidism TSH 7.8 + dry cough + editable draft)
+  - **Ananya Sharma** (29F, English, Tele-consult — Day-7 dengue platelet recovery)
+- **+ New Patient Case:** Fast modal to open a new OPD or tele-consult case and jump straight to dictation.
+- **Light & Dark Mode:** Accessible contrast with `48px` minimum tap targets and `16px` rounded cards.
+
+### 2. Wispr Flow-Ready Voice Dictation & In-App Audio Recording
+- **Auto-focused Composer:** Labeled `"Hold Wispr Flow and speak naturally (diagnosis, medicines, follow-up, care instructions, next consult window)"` with live word counter, pulsing waveform, and 1-click **"Try sample dictation"** buttons.
+- **Built-in Mic Recorder (`/api/transcribe`):** Records audio in-browser as 16 kHz mono WAV and transcribes via **Wispr Flow Voice Interface API** (`WISPR_FLOW_API_KEY`) when configured, with automatic **Gemini Audio** (`gemini-3.5-flash-lite` on `v1beta`) fallback.
+
+### 3. AI Clinical Structuring & Editable Review Panel (`/api/structure`)
+- Powered by `@google/genai` (`gemini-4-hydrogen` with automatic fast failover to `gemini-3.5-flash-lite`, plus deterministic local demo fallback if `GEMINI_API_KEY` is omitted).
+- Editable structured cards:
+  - **Chief Complaint / Context**
+  - **Diagnosis / Clinical Impression**
+  - **Medicines & Dosage** (`1-0-1`, `1-0-0`, `0-0-1`, `1-1-1`, `SOS` chips, `Before/After/With food`, duration)
+  - **Follow-up Date & Available Consultation Timings**
+  - **Next Steps & Tests Ordered**
+  - **Red-Flag Warning Signs** (high-visibility red border)
+- **Low-Confidence Highlights:** Amber `"Check this"` markers on ambiguous doses/durations/fields.
+- **Doctor Review Guardrail:** Explicit review notice + `"Save draft"` (`Cmd/Ctrl+S`) and `"Approve & Send"` (`Cmd/Ctrl+Shift+Enter`), plus `Cmd/Ctrl+Enter` to structure.
+
+### 4. Multilingual Dispatch & Public Patient Care View (`/patient/[token]`)
+- **Live Preview & Channels:** Switch between `English`, `हिन्दी`, and `తెలుగు` in **Phone Bubble** or **Care Sheet** view, with **Delivery & Activity Log**.
+- **One-Click Dispatch:**
+  - **Telegram** (`/api/dispatch/telegram` via Telegram Bot API)
+  - **Email** (`/api/dispatch/email` via Resend)
+  - **Copy** & **Print Care Sheet**
+  - **WhatsApp** marked `"Coming soon · Post-MVP"`
+- **5-Second Undo Toast:** Immediately revert a dispatch back to `Saved` if sent by mistake.
+- **Public Patient Care View (No Login):**
+  - Hero card with next visit, doctor's available OPD/tele-consult timings, **Call Clinic**, and **Add to Calendar** (`.ics` download).
+  - **Morning / Afternoon / Night** grouped medicine schedule with high-contrast icons.
+  - **"Listen"** read-aloud button (`SpeechSynthesis` in `en-IN`, `hi-IN`, `te-IN`).
+  - Red **"Go to hospital immediately if..."** warning card.
+  - **My Records:** Lab PDF previews, wound photos, and expandable visit history.
+
+---
+
+## Tech Stack
+
+- **Framework:** Next.js 16 (App Router, TypeScript) + React 19
+- **Styling:** Tailwind CSS v4 (`Inter`, `Noto Sans Devanagari`, `Noto Sans Telugu`) + `lucide-react`
+- **AI:** Google Gemini via `@google/genai` (`interactions.create` with structured JSON Schema) + optional Wispr Flow API
+- **Database:** MongoDB Atlas (`mongodb` Node.js driver) with automatic local JSON (`data/okdoc-store.json`) / in-memory fallback
+- **Messaging:** Telegram Bot API & Resend Email API
+- **Testing:** Playwright E2E (`@playwright/test`)
+
+---
 
 ## Getting Started
 
-First, run the development server:
-
+### 1. Install dependencies
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. Configure environment variables
+Copy `.env.example` to `.env.local` and fill in your keys:
+```bash
+cp .env.example .env.local
+```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Variable | Purpose | Required? |
+|---|---|---|
+| `GEMINI_API_KEY` | Live Gemini clinical structuring, Hindi/Telugu summaries, and audio fallback | Recommended (falls back to local demo parser if empty) |
+| `WISPR_FLOW_API_KEY` | In-app Wispr Flow Voice Interface API transcription | Optional (falls back to Gemini audio or OS Wispr Flow app) |
+| `TELEGRAM_BOT_TOKEN` | Telegram Bot API token from `@BotFather` | Optional (runs in preview mode if empty) |
+| `TELEGRAM_DEFAULT_CHAT_ID` | Default Telegram chat ID for quick testing | Optional |
+| `RESEND_API_KEY` | Resend API key for email care sheets | Optional (runs in preview mode if empty) |
+| `RESEND_FROM_EMAIL` | Sender address (defaults to `OkDoc Clinic <onboarding@resend.dev>`) | Optional |
+| `MONGODB_URI` | MongoDB Atlas `mongodb+srv://...` connection string | Optional (falls back to local JSON/in-memory store if empty) |
+| `MONGODB_DB` | MongoDB database name (defaults to `okdoc`) | Optional |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+> **MongoDB Atlas Note:** Ensure your current IP (or `0.0.0.0/0` for Vercel) is added under **MongoDB Atlas → Network Access** and URL-encode any special characters in `<db_password>`.
 
-## Learn More
+### 3. Run the development server
+```bash
+npm run dev
+```
+Open [http://localhost:3000](http://localhost:3000) for the Doctor Inbox, or visit `/patient/ramesh-kumar-opd` for a sample Patient Care View.
 
-To learn more about Next.js, take a look at the following resources:
+---
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Verification & Playwright E2E Tests
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Run typechecking, linting, production build, and the Playwright E2E suite:
+```bash
+npx tsc --noEmit
+npm run lint
+npm run build
+npx playwright test --reporter=list
+```
 
-## Deploy on Vercel
+The Playwright suite ([tests/okdoc.e2e.spec.ts](tests/okdoc.e2e.spec.ts)) covers:
+1. Inbox triage, filters, search, dark mode toggle, and `"Reply by voice"` auto-focus.
+2. Sample dictation → AI structuring → collapsible original note → `Save draft` → `Approve & Send` → multilingual & Care Sheet previews → `Copy` dispatch → `Undo (5s)` revert.
+3. Attachment PDF preview modal, `+ New Patient Case` creation, and public `/patient/[token]` multilingual care view.
+4. Mobile viewport (`390×844`) one-handed navigation and bottom-sheet AI review.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+---
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Project Structure
+
+```text
+src/
+├── app/
+│   ├── api/
+│   │   ├── cases/              # List, create, reset demo cases & update/delete case
+│   │   ├── dispatch/
+│   │   │   ├── email/          # Resend email care sheet dispatch
+│   │   │   └── telegram/       # Telegram Bot API dispatch
+│   │   ├── health/             # Integration status endpoint
+│   │   ├── share/[token]/      # Public patient lookup by share token
+│   │   ├── structure/          # Gemini clinical structuring + EN/HI/TE summaries
+│   │   └── transcribe/         # Wispr Flow API + Gemini audio fallback
+│   ├── patient/[token]/        # Public no-login Patient Care View
+│   ├── globals.css             # Tailwind v4 theme, dark mode, print & waveform styles
+│   ├── layout.tsx              # Inter + Noto Sans Devanagari + Noto Sans Telugu fonts
+│   └── page.tsx                # Doctor Inbox entry page
+├── components/
+│   ├── AttachmentModal.tsx     # Lab PDF & wound photo preview + upload modal
+│   ├── DoctorInbox.tsx         # Split-view inbox, filters, shortcuts, 5s Undo toast
+│   ├── NewCaseModal.tsx        # "+ New Patient Case" modal
+│   ├── PatientCareView.tsx     # Multilingual Patient Care View + TTS Listen + .ics
+│   ├── PatientWorkspace.tsx    # Timeline, attachments & bottom-pinned dictation dock
+│   ├── SendToPatientModal.tsx  # Multilingual preview, Telegram/Email/Copy/Print + log
+│   ├── StructuredReviewPanel.tsx # Editable clinical cards, 1-0-1 chips, red flags
+│   └── ThemeToggle.tsx         # Light / dark mode switch
+└── lib/
+    ├── audio-recorder.ts       # Browser 16 kHz mono PCM16 WAV converter
+    ├── format-utils.ts         # Status metadata, IST timestamps, .ics generator
+    ├── gemini.ts               # @google/genai structured schema & fallback parser
+    ├── sample-assets.ts        # Pre-loaded diagnostic & wound preview SVGs
+    ├── seed-data.ts            # 3 realistic Indian OPD/tele-consult sample cases
+    ├── store.ts                # MongoDB Atlas + local JSON/in-memory store
+    └── types.ts                # Shared TypeScript interfaces
+```

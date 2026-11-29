@@ -1,0 +1,165 @@
+import { NextRequest, NextResponse } from "next/server";
+import { deleteCaseById, getCaseById, saveCase } from "@/lib/store";
+import { DispatchRecord, PatientAttachment, PatientCase, VisitNote } from "@/lib/types";
+
+export async function GET(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const { id } = await context.params;
+  const patientCase = await getCaseById(id);
+  if (!patientCase) {
+    return NextResponse.json({ error: "Case not found" }, { status: 404 });
+  }
+  return NextResponse.json({ patientCase });
+}
+
+export async function PATCH(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const existing = await getCaseById(id);
+    if (!existing) {
+      return NextResponse.json({ error: "Case not found" }, { status: 404 });
+    }
+
+    const body = await req.json();
+    const now = new Date().toISOString();
+    let updated: PatientCase = { ...existing };
+
+    if (body.action === "upsert_visit" && body.visit) {
+      const incoming = body.visit as VisitNote;
+      const idx = updated.visits.findIndex((v) => v.id === incoming.id);
+      const visitToSave: VisitNote = {
+        ...incoming,
+        updatedAt: now,
+      };
+
+      const nextVisits = [...updated.visits];
+      if (idx >= 0) {
+        nextVisits[idx] = visitToSave;
+      } else {
+        nextVisits.unshift(visitToSave);
+      }
+
+      const nextStatus =
+        visitToSave.status === "sent"
+          ? "sent"
+          : visitToSave.status === "draft"
+          ? "draft"
+          : updated.status === "needs_reply"
+          ? "draft"
+          : updated.status;
+
+      updated = {
+        ...updated,
+        visits: nextVisits,
+        nextFollowUp:
+          visitToSave.structured.followUpDate || updated.nextFollowUp,
+        status: nextStatus,
+        lastActivityAt: now,
+        lastPreview:
+          visitToSave.status === "sent"
+            ? `Sent summary · ${visitToSave.structured.diagnosis}`
+            : `Saved ${visitToSave.status} · ${visitToSave.structured.diagnosis}`,
+      };
+    } else if (body.action === "revert_visit_send" && body.visitId) {
+      const visitId = String(body.visitId);
+      const nextVisits = updated.visits.map((v) => {
+        if (v.id !== visitId) return v;
+        return {
+          ...v,
+          status: "saved" as const,
+          sentAt: undefined,
+          updatedAt: now,
+        };
+      });
+      updated = {
+        ...updated,
+        visits: nextVisits,
+        status: "draft",
+        lastActivityAt: now,
+        lastPreview: "Send undone — note reverted to Saved",
+      };
+    } else if (body.action === "add_attachment" && body.attachment) {
+      const att = body.attachment as PatientAttachment;
+      updated = {
+        ...updated,
+        attachments: [att, ...updated.attachments],
+        lastActivityAt: now,
+        lastPreview: `Uploaded ${att.title}`,
+      };
+    } else if (body.action === "log_dispatch" && body.visitId && body.channel) {
+      const visitId = String(body.visitId);
+      const record: DispatchRecord = {
+        id: `disp-${Date.now()}`,
+        channel: body.channel,
+        sentAt: now,
+        recipient: body.recipient || "Patient Link",
+        language: body.language || updated.preferredLanguage,
+        mode: "live",
+      };
+      const markSent = Boolean(body.markSent);
+      const nextVisits = updated.visits.map((v) =>
+        v.id === visitId
+          ? {
+              ...v,
+              status: markSent ? ("sent" as const) : v.status,
+              sentAt: markSent ? now : v.sentAt,
+              updatedAt: now,
+              dispatchHistory: [record, ...v.dispatchHistory],
+            }
+          : v
+      );
+      updated = {
+        ...updated,
+        visits: nextVisits,
+        status: markSent ? "sent" : updated.status,
+        lastActivityAt: now,
+        lastPreview: markSent
+          ? `Shared care sheet via ${body.channel}`
+          : updated.lastPreview,
+      };
+    } else if (body.action === "update_contact") {
+      updated = {
+        ...updated,
+        preferredLanguage: body.preferredLanguage ?? updated.preferredLanguage,
+        phone: body.phone ?? updated.phone,
+        email: body.email ?? updated.email,
+        telegramChatId: body.telegramChatId ?? updated.telegramChatId,
+        availableTimings: body.availableTimings ?? updated.availableTimings,
+      };
+    }
+
+    const saved = await saveCase(updated);
+    return NextResponse.json({ patientCase: saved });
+  } catch (err) {
+    console.error("PATCH /api/cases/[id] error:", err);
+    return NextResponse.json(
+      { error: "Failed to update patient case" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const removed = await deleteCaseById(id);
+    if (!removed) {
+      return NextResponse.json({ error: "Case not found" }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("DELETE /api/cases/[id] error:", err);
+    return NextResponse.json(
+      { error: "Failed to delete patient case" },
+      { status: 500 }
+    );
+  }
+}

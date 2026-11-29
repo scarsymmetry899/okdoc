@@ -1,0 +1,160 @@
+import { GoogleGenAI } from "@google/genai";
+import { NextRequest, NextResponse } from "next/server";
+
+const CLINICAL_DICTIONARY = [
+  "OkDoc",
+  "OPD",
+  "HbA1c",
+  "TSH",
+  "CBC",
+  "SGOT",
+  "SGPT",
+  "Augmentin",
+  "Metformin",
+  "Glimepiride",
+  "Glycomet",
+  "Thyronorm",
+  "Montair LC",
+  "Levocetirizine",
+  "Montelukast",
+  "Dolo 650",
+  "Azithromycin",
+  "Mupirocin",
+  "Becosules",
+  "tele-consult",
+];
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const {
+      audioBase64,
+      mimeType = "audio/wav",
+      patientName = "",
+      existingText = "",
+    } = body as {
+      audioBase64?: string;
+      mimeType?: string;
+      patientName?: string;
+      existingText?: string;
+    };
+
+    if (!audioBase64) {
+      return NextResponse.json(
+        { error: "audioBase64 is required" },
+        { status: 400 }
+      );
+    }
+
+    const wisprKey = process.env.WISPR_FLOW_API_KEY?.trim();
+
+    // 1. Primary path: Wispr Flow Voice Interface API when WISPR_FLOW_API_KEY is set
+    if (wisprKey) {
+      try {
+        const patientWords = patientName
+          .split(/\s+/)
+          .map((w) => w.trim())
+          .filter(Boolean);
+
+        const wisprRes = await fetch(
+          "https://platform-api.wisprflow.ai/api/v1/dash/api",
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${wisprKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              audio: audioBase64,
+              language: ["en", "hi", "te"],
+              context: {
+                app: {
+                  name: "OkDoc Clinical Inbox",
+                  type: "other",
+                },
+                dictionary_context: [
+                  ...CLINICAL_DICTIONARY,
+                  ...patientWords,
+                ],
+                textbox_contents: existingText || undefined,
+              },
+            }),
+          }
+        );
+
+        if (wisprRes.ok) {
+          const data = (await wisprRes.json()) as {
+            text?: string;
+            transcript?: string;
+          };
+          const transcript = (data.text || data.transcript || "").trim();
+          if (transcript) {
+            return NextResponse.json({
+              text: transcript,
+              engine: "wispr-flow",
+            });
+          }
+        } else {
+          console.warn(
+            `Wispr Flow API returned ${wisprRes.status}, falling back to Gemini audio`
+          );
+        }
+      } catch (err) {
+        console.warn("Wispr Flow API call failed, falling back to Gemini:", err);
+      }
+    }
+
+    // 2. Fallback path: Gemini Audio Transcription using GEMINI_API_KEY
+    const geminiKey = process.env.GEMINI_API_KEY?.trim();
+    if (geminiKey) {
+      const ai = new GoogleGenAI({
+        apiKey: geminiKey,
+        apiVersion: "v1beta",
+        httpOptions: {
+          timeout: 20000,
+          retryOptions: { attempts: 1 },
+        },
+      });
+
+      const interaction = await ai.interactions.create({
+        model: "gemini-3.5-flash-lite",
+        store: false,
+        system_instruction:
+          "You are a fast medical dictation transcriber for Indian OPD doctors. Transcribe only the actual spoken words cleanly into readable text (preserving English, Hindi/Hinglish, or Telugu/Tenglish clinical terms, medicine names, dosages like 1-0-1, and follow-up timings). Remove filler words like 'umm' or 'uh'. If the audio contains only silence or background noise with no speech, return an empty string.",
+        input: [
+          {
+            type: "text",
+            text: patientName
+              ? `Transcribe this doctor's clinical voice note for patient ${patientName}.`
+              : "Transcribe this doctor's clinical voice note.",
+          },
+          {
+            type: "audio",
+            data: audioBase64,
+            mime_type: mimeType,
+          },
+        ],
+      });
+
+      const text = (interaction.output_text || "").trim();
+      return NextResponse.json({
+        text,
+        engine: "gemini-audio",
+      });
+    }
+
+    return NextResponse.json(
+      {
+        error:
+          "Neither WISPR_FLOW_API_KEY nor GEMINI_API_KEY is configured for audio transcription.",
+      },
+      { status: 400 }
+    );
+  } catch (err) {
+    console.error("POST /api/transcribe error:", err);
+    return NextResponse.json(
+      { error: "Failed to transcribe voice note" },
+      { status: 500 }
+    );
+  }
+}

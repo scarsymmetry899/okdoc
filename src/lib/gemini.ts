@@ -1,0 +1,741 @@
+import { GoogleGenAI } from "@google/genai";
+import {
+  FoodRelation,
+  Language,
+  LocalizedMedicineGuide,
+  LocalizedSummary,
+  MedicineItem,
+  PatientCase,
+  StructuredClinicalNote,
+} from "./types";
+
+const MEDICINE_ITEM_SCHEMA = {
+  type: "object",
+  properties: {
+    name: { type: "string", description: "Medicine name with strength if spoken" },
+    dose: { type: "string", description: "Dose per intake e.g. '1 tablet', '500 mg', '50 mcg'" },
+    frequencyCode: {
+      type: "string",
+      description: "Indian prescription shorthand e.g. '1-0-1', '1-0-0', '0-0-1', '1-1-1', 'SOS'",
+    },
+    morning: { type: "boolean" },
+    afternoon: { type: "boolean" },
+    night: { type: "boolean" },
+    relation: {
+      type: "string",
+      enum: ["before_food", "after_food", "with_food", "anytime"],
+    },
+    duration: { type: "string", description: "e.g. '5 days', '30 days', '6 weeks', 'SOS'" },
+    instructions: { type: "string" },
+    lowConfidence: {
+      type: "boolean",
+      description: "True if dose, frequency, or duration was ambiguous or inferred",
+    },
+  },
+  required: [
+    "name",
+    "dose",
+    "frequencyCode",
+    "morning",
+    "afternoon",
+    "night",
+    "relation",
+    "duration",
+    "instructions",
+    "lowConfidence",
+  ],
+};
+
+const LOCALIZED_SUMMARY_SCHEMA = {
+  type: "object",
+  properties: {
+    greeting: { type: "string" },
+    summaryText: {
+      type: "string",
+      description: "Warm, plain-language 2-3 sentence explanation for the patient",
+    },
+    careInstructions: {
+      type: "array",
+      items: { type: "string" },
+    },
+    followUpNote: { type: "string" },
+    redFlagsTitle: { type: "string" },
+    redFlags: {
+      type: "array",
+      items: { type: "string" },
+    },
+  },
+  required: [
+    "greeting",
+    "summaryText",
+    "careInstructions",
+    "followUpNote",
+    "redFlagsTitle",
+    "redFlags",
+  ],
+};
+
+const CLINICAL_NOTE_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    chiefComplaint: { type: "string" },
+    diagnosis: { type: "string" },
+    medicines: {
+      type: "array",
+      items: MEDICINE_ITEM_SCHEMA,
+    },
+    followUpDate: { type: "string" },
+    consultTimings: { type: "string" },
+    nextSteps: { type: "array", items: { type: "string" } },
+    testsOrdered: { type: "array", items: { type: "string" } },
+    redFlags: { type: "array", items: { type: "string" } },
+    lowConfidenceFields: {
+      type: "array",
+      items: { type: "string" },
+      description:
+        "Field keys needing doctor review e.g. 'diagnosis', 'followUpDate', 'medicines[0].dose'",
+    },
+    summaries: {
+      type: "object",
+      properties: {
+        en: LOCALIZED_SUMMARY_SCHEMA,
+        hi: LOCALIZED_SUMMARY_SCHEMA,
+        te: LOCALIZED_SUMMARY_SCHEMA,
+      },
+      required: ["en", "hi", "te"],
+    },
+  },
+  required: [
+    "chiefComplaint",
+    "diagnosis",
+    "medicines",
+    "followUpDate",
+    "consultTimings",
+    "nextSteps",
+    "testsOrdered",
+    "redFlags",
+    "lowConfidenceFields",
+    "summaries",
+  ],
+};
+
+interface RawGeminiPayload {
+  chiefComplaint: string;
+  diagnosis: string;
+  medicines: {
+    name: string;
+    dose: string;
+    frequencyCode: string;
+    morning: boolean;
+    afternoon: boolean;
+    night: boolean;
+    relation: FoodRelation;
+    duration: string;
+    instructions: string;
+    lowConfidence: boolean;
+  }[];
+  followUpDate: string;
+  consultTimings: string;
+  nextSteps: string[];
+  testsOrdered: string[];
+  redFlags: string[];
+  lowConfidenceFields: string[];
+  summaries: Record<
+    Language,
+    {
+      greeting: string;
+      summaryText: string;
+      careInstructions: string[];
+      followUpNote: string;
+      redFlagsTitle: string;
+      redFlags: string[];
+    }
+  >;
+}
+
+const RELATION_LABELS: Record<Language, Record<FoodRelation, string>> = {
+  en: {
+    before_food: "Before food",
+    after_food: "After food",
+    with_food: "With food",
+    anytime: "Anytime",
+  },
+  hi: {
+    before_food: "खाने से पहले / खाली पेट",
+    after_food: "खाने के बाद",
+    with_food: "खाने के साथ",
+    anytime: "कभी भी",
+  },
+  te: {
+    before_food: "భోజనానికి ముందు",
+    after_food: "భోజనం తర్వాత",
+    with_food: "భోజనంతో పాటు",
+    anytime: "ఎప్పుడైనా",
+  },
+};
+
+function buildMedicineGuide(
+  medicines: MedicineItem[],
+  lang: Language
+): LocalizedMedicineGuide[] {
+  return medicines.map((med) => {
+    const slots: ("morning" | "afternoon" | "night")[] = [];
+    if (med.timing.morning) slots.push("morning");
+    if (med.timing.afternoon) slots.push("afternoon");
+    if (med.timing.night) slots.push("night");
+
+    const slotNames = {
+      en: { morning: "Morning", afternoon: "Afternoon", night: "Night" },
+      hi: { morning: "सुबह", afternoon: "दोपहर", night: "रात" },
+      te: { morning: "ఉదయం", afternoon: "మధ్యాహ్నం", night: "రాత్రి" },
+    }[lang];
+
+    const scheduleText =
+      slots.length > 0
+        ? slots.map((s) => slotNames[s]).join(" · ")
+        : med.frequencyCode === "SOS"
+        ? lang === "hi"
+          ? "ज़्यादा ज़रूरत पड़ने पर (SOS)"
+          : lang === "te"
+          ? "అవసరమైనప్పుడు మాత్రమే (SOS)"
+          : "Only when needed (SOS)"
+        : med.frequencyCode;
+
+    return {
+      name: med.name,
+      dose: med.dose,
+      scheduleText,
+      timingSlots: slots,
+      relationText: RELATION_LABELS[lang][med.timing.relation],
+      durationText: med.duration,
+      instructions: med.instructions || "",
+    };
+  });
+}
+
+export function rebuildLocalizedMedicineGuides(
+  structured: StructuredClinicalNote
+): StructuredClinicalNote {
+  const langs: Language[] = ["en", "hi", "te"];
+  const nextSummaries = { ...structured.summaries };
+  for (const lang of langs) {
+    if (nextSummaries[lang]) {
+      nextSummaries[lang] = {
+        ...nextSummaries[lang],
+        medicineGuide: buildMedicineGuide(structured.medicines, lang),
+      };
+    }
+  }
+  if (nextSummaries.en) {
+    nextSummaries.en = {
+      ...nextSummaries.en,
+      careInstructions: structured.nextSteps,
+      redFlags: structured.redFlags,
+      followUpNote: `${structured.followUpDate} (${structured.consultTimings})`,
+    };
+  }
+  return {
+    ...structured,
+    summaries: nextSummaries,
+  };
+}
+
+const globalForGemini = globalThis as typeof globalThis & {
+  __okdocModelCooldowns?: Record<string, number>;
+};
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`${label} timed out after ${ms}ms`)),
+      ms
+    );
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+export async function structureClinicalDictation(
+  rawDictation: string,
+  patient: PatientCase
+): Promise<{ structured: StructuredClinicalNote; engine: "gemini" | "demo" }> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+
+  if (apiKey) {
+    try {
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          timeout: 20000,
+          retryOptions: { attempts: 1 },
+        },
+      });
+      const recentContext = patient.visits
+        .slice(0, 2)
+        .map((v) => `${v.structured.diagnosis} (${v.createdAt.slice(0, 10)})`)
+        .join("; ");
+
+      const attachmentContext = patient.attachments
+        .map((a) => `${a.title} [${a.summaryTag || a.kind}]`)
+        .join("; ");
+
+      const systemInstruction = `You are OkDoc Clinical AI, assisting an experienced Indian OPD / tele-consult physician.
+The doctor dictated a short voice note using Wispr Flow. The dictation may mix English, Hindi (Hinglish/Devanagari), and Telugu (Tenglish/Telugu script) clinical phrasing.
+Convert the dictation accurately into structured clinical fields AND generate warm, clear, patient-friendly summaries in ALL THREE languages: English (en), Hindi (hi in Devanagari script), and Telugu (te in Telugu script).
+Never invent medicines or lab results not supported by the dictation or patient context. If a dose, duration, or follow-up date is vague or omitted, set lowConfidence=true on that medicine and add the field name to lowConfidenceFields so the doctor double-checks it.
+Default consultTimings if not overridden in dictation: "${patient.availableTimings}".`;
+
+      const prompt = `Patient: ${patient.name}, ${patient.age}Y/${patient.gender}, Preferred language: ${patient.preferredLanguage}
+Clinic timings: ${patient.availableTimings}
+Recent visits: ${recentContext || "None"}
+Attachments on case: ${attachmentContext || "None"}
+
+Doctor's dictated voice note:
+"""
+${rawDictation.trim()}
+"""`;
+
+      const candidateModels = [
+        "gemini-4-hydrogen",
+        "gemini-3.5-flash-lite",
+      ] as const;
+
+      const cooldowns = (globalForGemini.__okdocModelCooldowns ||= {});
+      let rawText: string | null | undefined = null;
+      let lastErr: unknown = null;
+
+      for (const model of candidateModels) {
+        if (cooldowns[model] && Date.now() < cooldowns[model]) {
+          continue;
+        }
+        try {
+          const timeoutMs = model === "gemini-4-hydrogen" ? 12_000 : 18_000;
+          const interaction = await withTimeout(
+            ai.interactions.create({
+              model,
+              system_instruction: systemInstruction,
+              input: prompt,
+              store: false,
+              response_format: {
+                type: "text",
+                mime_type: "application/json",
+                schema: CLINICAL_NOTE_JSON_SCHEMA,
+              },
+            }),
+            timeoutMs,
+            model
+          );
+          rawText = interaction.output_text;
+          if (rawText) break;
+        } catch (err) {
+          lastErr = err;
+          const status = (err as { status?: number; statusCode?: number })
+            ?.status || (err as { statusCode?: number })?.statusCode;
+          if (status === 429) {
+            cooldowns[model] = Date.now() + 10 * 60_000;
+          }
+          console.warn(`Gemini model ${model} failed, trying fallback:`, err);
+        }
+      }
+
+      if (!rawText) {
+        throw lastErr || new Error("Empty output from Gemini interaction");
+      }
+
+      const parsed = JSON.parse(rawText) as RawGeminiPayload;
+      const medicines: MedicineItem[] = (parsed.medicines || []).map(
+        (m, idx) => ({
+          id: `med-${Date.now()}-${idx}`,
+          name: m.name,
+          dose: m.dose,
+          frequencyCode: m.frequencyCode || "1-0-1",
+          timing: {
+            morning: Boolean(m.morning),
+            afternoon: Boolean(m.afternoon),
+            night: Boolean(m.night),
+            relation: m.relation || "after_food",
+          },
+          duration: m.duration || "5 days",
+          instructions: m.instructions || "",
+          lowConfidence: Boolean(m.lowConfidence),
+        })
+      );
+
+      const structured: StructuredClinicalNote = {
+        chiefComplaint: parsed.chiefComplaint || "Clinical follow-up review",
+        diagnosis: parsed.diagnosis || "Clinical impression pending review",
+        medicines,
+        followUpDate:
+          parsed.followUpDate || patient.nextFollowUp || "Review in 5–7 days",
+        consultTimings: parsed.consultTimings || patient.availableTimings,
+        nextSteps: parsed.nextSteps || [],
+        testsOrdered: parsed.testsOrdered || [],
+        redFlags: parsed.redFlags || [],
+        lowConfidenceFields: parsed.lowConfidenceFields || [],
+        doctorApproved: false,
+        summaries: {
+          en: {
+            language: "en",
+            ...parsed.summaries.en,
+            medicineGuide: buildMedicineGuide(medicines, "en"),
+          },
+          hi: {
+            language: "hi",
+            ...parsed.summaries.hi,
+            medicineGuide: buildMedicineGuide(medicines, "hi"),
+          },
+          te: {
+            language: "te",
+            ...parsed.summaries.te,
+            medicineGuide: buildMedicineGuide(medicines, "te"),
+          },
+        },
+      };
+
+      return { structured, engine: "gemini" };
+    } catch (err) {
+      console.error("Gemini structuring error, falling back to demo parser:", err);
+    }
+  }
+
+  // Deterministic clinical demo fallback when GEMINI_API_KEY is not set
+  return {
+    structured: parseDemoDictation(rawDictation, patient),
+    engine: "demo",
+  };
+}
+
+function parseFrequencyCode(text: string): {
+  code: string;
+  morning: boolean;
+  afternoon: boolean;
+  night: boolean;
+} {
+  const match = text.match(/\b([01])-([01])-([01])\b/);
+  if (match) {
+    return {
+      code: `${match[1]}-${match[2]}-${match[3]}`,
+      morning: match[1] === "1",
+      afternoon: match[2] === "1",
+      night: match[3] === "1",
+    };
+  }
+  const lower = text.toLowerCase();
+  if (lower.includes("sos") || lower.includes("if fever")) {
+    return { code: "SOS", morning: false, afternoon: false, night: false };
+  }
+  if (lower.includes("bd") || lower.includes("twice")) {
+    return { code: "1-0-1", morning: true, afternoon: false, night: true };
+  }
+  if (lower.includes("tds") || lower.includes("thrice")) {
+    return { code: "1-1-1", morning: true, afternoon: true, night: true };
+  }
+  if (lower.includes("night") || lower.includes("bedtime") || lower.includes("raat")) {
+    return { code: "0-0-1", morning: false, afternoon: false, night: true };
+  }
+  return { code: "1-0-0", morning: true, afternoon: false, night: false };
+}
+
+function parseDemoDictation(
+  raw: string,
+  patient: PatientCase
+): StructuredClinicalNote {
+  const lower = raw.toLowerCase();
+  const medicines: MedicineItem[] = [];
+  const nextSteps: string[] = [];
+  const testsOrdered: string[] = [];
+  const redFlags: string[] = [];
+  const lowConfidenceFields: string[] = [];
+
+  // Extract common Indian clinic drug mentions intelligently
+  const drugRules: {
+    pattern: RegExp;
+    name: string;
+    defaultDose: string;
+    defaultRelation: FoodRelation;
+    defaultDuration: string;
+    defaultInstr: string;
+  }[] = [
+    {
+      pattern: /metformin|glimepiride|glycomet/i,
+      name: "Tab. Metformin 500 mg + Glimepiride 1 mg",
+      defaultDose: "1 tablet",
+      defaultRelation: "before_food",
+      defaultDuration: "30 days",
+      defaultInstr: "Take regularly with glycemic monitoring",
+    },
+    {
+      pattern: /augmentin/i,
+      name: "Tab. Augmentin 625 mg",
+      defaultDose: "625 mg",
+      defaultRelation: "after_food",
+      defaultDuration: "3 days",
+      defaultInstr: "Complete remaining antibiotic course after meals",
+    },
+    {
+      pattern: /mupirocin/i,
+      name: "Mupirocin 2% Ointment",
+      defaultDose: "Thin topical layer",
+      defaultRelation: "anytime",
+      defaultDuration: "7 days",
+      defaultInstr: "Apply after saline cleaning",
+    },
+    {
+      pattern: /thyronorm|levothyroxine/i,
+      name: "Tab. Thyronorm 50 mcg",
+      defaultDose: "50 mcg",
+      defaultRelation: "before_food",
+      defaultDuration: "6 weeks",
+      defaultInstr: "Empty stomach; wait 45 mins before tea or breakfast",
+    },
+    {
+      pattern: /montair|levocetirizine|montelukast/i,
+      name: "Tab. Montair LC (Levocetirizine + Montelukast)",
+      defaultDose: "1 tablet",
+      defaultRelation: "after_food",
+      defaultDuration: "7 days",
+      defaultInstr: "Take at bedtime for dry cough",
+    },
+    {
+      pattern: /becosules|multivitamin/i,
+      name: "Cap. Becosules",
+      defaultDose: "1 capsule",
+      defaultRelation: "after_food",
+      defaultDuration: "15 days",
+      defaultInstr: "Supports post-viral recovery",
+    },
+    {
+      pattern: /dolo|paracetamol/i,
+      name: "Tab. Dolo 650 mg (Paracetamol)",
+      defaultDose: "650 mg",
+      defaultRelation: "after_food",
+      defaultDuration: "SOS",
+      defaultInstr: "Only if fever > 100°F; avoid ibuprofen/aspirin",
+    },
+    {
+      pattern: /azithro/i,
+      name: "Tab. Azithromycin 500 mg",
+      defaultDose: "500 mg",
+      defaultRelation: "after_food",
+      defaultDuration: "3 days",
+      defaultInstr: "Once daily after food",
+    },
+  ];
+
+  drugRules.forEach((rule, i) => {
+    const match = raw.match(rule.pattern);
+    if (match && match.index !== undefined) {
+      const windowText = raw.slice(
+        Math.max(0, match.index - 20),
+        Math.min(raw.length, match.index + 120)
+      );
+      const freq = parseFrequencyCode(windowText);
+      const durMatch = windowText.match(/(\d+\s*(?:days?|din|weeks?|months?))/i);
+      const relation: FoodRelation = /empty stomach|khali pet|before|pehle/i.test(
+        windowText
+      )
+        ? "before_food"
+        : /after|baad|tarvata/i.test(windowText)
+        ? "after_food"
+        : rule.defaultRelation;
+
+      medicines.push({
+        id: `med-demo-${Date.now()}-${i}`,
+        name: rule.name,
+        dose: rule.defaultDose,
+        frequencyCode: freq.code,
+        timing: {
+          morning: freq.morning,
+          afternoon: freq.afternoon,
+          night: freq.night,
+          relation,
+        },
+        duration: durMatch ? durMatch[1] : rule.defaultDuration,
+        instructions: rule.defaultInstr,
+        lowConfidence: !durMatch,
+      });
+
+      if (!durMatch) {
+        lowConfidenceFields.push(`medicines[${medicines.length - 1}].duration`);
+      }
+    }
+  });
+
+  if (medicines.length === 0) {
+    medicines.push({
+      id: `med-demo-${Date.now()}-0`,
+      name: "Review prescribed medication from dictation",
+      dose: "As directed",
+      frequencyCode: "1-0-1",
+      timing: { morning: true, afternoon: false, night: true, relation: "after_food" },
+      duration: "5 days",
+      instructions: raw.slice(0, 100),
+      lowConfidence: true,
+    });
+    lowConfidenceFields.push("medicines[0].name", "medicines[0].dose");
+  }
+
+  // Context-aware clinical extraction
+  let chiefComplaint = `${patient.visitType === "teleconsult" ? "Tele-consult" : "OPD"} follow-up review`;
+  let diagnosis = "Clinical review — verify impression";
+  let followUpDate = "Review in 5–7 days";
+
+  if (lower.includes("ulcer") || lower.includes("hba1c") || lower.includes("ghav")) {
+    chiefComplaint = "Diabetic foot ulcer Day 5 review with HbA1c 8.4% & FBS 164 mg/dL";
+    diagnosis = "Type 2 Diabetes Mellitus (sub-optimal control) with healing right foot ulcer";
+    nextSteps.push(
+      "Daily betadine + normal saline wound dressing",
+      "Avoid tight footwear or walking barefoot"
+    );
+    testsOrdered.push("Repeat Fasting Blood Glucose before next review");
+    redFlags.push(
+      "Increasing swelling, pus discharge, or foul odor from the foot",
+      "Fever or spreading redness up the leg"
+    );
+    followUpDate = "Thu, 3 Dec 2026 · 6:00 PM – 7:30 PM (Tele-consult)";
+  } else if (lower.includes("tsh") || lower.includes("thyroid") || lower.includes("cough")) {
+    chiefComplaint = "10-day dry cough; TSH elevated at 7.8 µIU/mL, CBC normal";
+    diagnosis = "Mild Hypothyroidism + Post-viral Dry Cough";
+    nextSteps.push(
+      "Warm steam inhalation twice daily",
+      "Wait 45 minutes after Thyronorm before coffee or breakfast"
+    );
+    testsOrdered.push("Repeat Serum TSH after 6 weeks");
+    redFlags.push("Shortness of breath or wheezing", "High fever or chest pain");
+    followUpDate = "After 6 weeks (OPD 10:00 AM – 1:30 PM)";
+  } else if (lower.includes("dengue") || lower.includes("platelet")) {
+    chiefComplaint = "Day 7 post-dengue recovery review; platelets recovered to 1,68,000/µL";
+    diagnosis = "Convalescent Dengue Fever — Stable Recovery";
+    nextSteps.push(
+      "Continue oral hydration (ORS, coconut water) & light home-cooked protein meals",
+      "Strictly avoid Ibuprofen, Diclofenac, or Aspirin"
+    );
+    testsOrdered.push("No routine blood test needed unless fever recurs");
+    redFlags.push(
+      "Persistent vomiting or severe abdominal pain",
+      "Gum bleeding, nosebleed, or extreme dizziness"
+    );
+    followUpDate = "Optional tele-consult in 7 days (6:00 PM – 7:30 PM)";
+  } else {
+    chiefComplaint = raw.split(/[.।]/)[0]?.trim() || chiefComplaint;
+    diagnosis = "Needs doctor confirmation";
+    lowConfidenceFields.push("diagnosis");
+    nextSteps.push("Follow prescribed medication schedule and hydration");
+    redFlags.push("High fever, breathing difficulty, or worsening symptoms");
+  }
+
+  const firstName = patient.name.split(" ")[0];
+  const structured: StructuredClinicalNote = {
+    chiefComplaint,
+    diagnosis,
+    medicines,
+    followUpDate,
+    consultTimings: patient.availableTimings,
+    nextSteps,
+    testsOrdered,
+    redFlags,
+    lowConfidenceFields,
+    doctorApproved: false,
+    summaries: {
+      en: {
+        language: "en",
+        greeting: `Hello ${firstName},`,
+        summaryText: `${diagnosis}. Follow your updated medicine timings carefully and check the care steps below.`,
+        careInstructions: nextSteps,
+        medicineGuide: buildMedicineGuide(medicines, "en"),
+        followUpNote: `Next follow-up: ${followUpDate} · Doctor timings: ${patient.availableTimings}`,
+        redFlagsTitle: "Go to hospital immediately if:",
+        redFlags,
+      },
+      hi: {
+        language: "hi",
+        greeting: `नमस्ते ${firstName} जी,`,
+        summaryText: `आपकी जांच के अनुसार: ${diagnosis}। नीचे दिए गए समय के अनुसार दवाइयां लें और देखभाल के निर्देशों का पालन करें।`,
+        careInstructions: nextSteps.map((s) =>
+          s.includes("saline") || s.includes("dressing")
+            ? "रोज़ नॉर्मल सलाइन और बीटाडीन से साफ़ ड्रेसिंग करें, और ढीली/नरम चप्पल पहनें।"
+            : s.includes("Thyronorm")
+            ? "थायरॉयड की गोली लेने के 45 मिनट बाद ही चाय या नाश्ता करें।"
+            : s.includes("hydration") || s.includes("ORS")
+            ? "दिन भर ORS, नारियल पानी और हल्का घर का बना पौष्टिक भोजन लें।"
+            : s
+        ),
+        medicineGuide: buildMedicineGuide(medicines, "hi"),
+        followUpNote: `अगली जांच: ${followUpDate} · उपलब्ध समय: ${patient.availableTimings}`,
+        redFlagsTitle: "तुरंत अस्पताल जाएं यदि:",
+        redFlags: [
+          "तेज़ बुखार, सांस लेने में तकलीफ़, या लक्षण बढ़ें",
+          ...(redFlags.length > 0 ? [redFlags[0]] : []),
+        ],
+      },
+      te: {
+        language: "te",
+        greeting: `నమస్కారం ${firstName} గారు,`,
+        summaryText: `మీ రిపోర్టుల ప్రకారం: ${diagnosis}. కింద ఇచ్చిన సమయాల్లో మందులు వేసుకుని జాగ్రత్తలు పాటించండి.`,
+        careInstructions: nextSteps.map((s) =>
+          s.includes("Thyronorm")
+            ? "ఉదయం ఖాళీ కడుపుతో Thyronorm వేసుకుని 45 నిమిషాల తర్వాత టిఫిన్ చేయండి."
+            : s.includes("steam")
+            ? "రోజుకు రెండుసార్లు వేడి నీటి ఆవిరి పట్టండి."
+            : s.includes("dressing")
+            ? "రోజూ శుభ్రంగా డ్రెస్సింగ్ చేయండి మరియు మెత్తటి చెప్పులు వాడండి."
+            : s
+        ),
+        medicineGuide: buildMedicineGuide(medicines, "te"),
+        followUpNote: `తదుపరి పరీక్ష: ${followUpDate} · డాక్టర్ సమయాలు: ${patient.availableTimings}`,
+        redFlagsTitle: "వెంటనే ఆసుపత్రికి వెళ్ళండి:",
+        redFlags: [
+          "తీవ్రమైన జ్వరం, శ్వాస తీసుకోవడంలో ఇబ్బంది లేదా లక్షణాలు పెరిగితే",
+          ...(redFlags.length > 0 ? [redFlags[0]] : []),
+        ],
+      },
+    },
+  };
+
+  return structured;
+}
+
+export function formatPatientDispatchMessage(
+  patient: PatientCase,
+  summary: LocalizedSummary,
+  shareUrl: string
+): string {
+  const medsLines = summary.medicineGuide
+    .map(
+      (m, i) =>
+        `${i + 1}. *${m.name}* (${m.dose}) — ${m.scheduleText} (${m.relationText}) · ${m.durationText}`
+    )
+    .join("\n");
+
+  const careLines = summary.careInstructions.map((c) => `• ${c}`).join("\n");
+  const redFlagLines = summary.redFlags.map((r) => `⚠️ ${r}`).join("\n");
+
+  return [
+    `🏥 *${patient.clinicName}* (${patient.doctorName})`,
+    "",
+    summary.greeting,
+    summary.summaryText,
+    "",
+    "💊 *Medicines / दवाइयां / మందులు:*",
+    medsLines || "• No new medicines added",
+    "",
+    "📋 *Care Instructions:*",
+    careLines,
+    "",
+    `📅 *Follow-up & Timings:* ${summary.followUpNote}`,
+    "",
+    `🚨 *${summary.redFlagsTitle}*`,
+    redFlagLines,
+    "",
+    `🔗 *Your Full OkDoc Care View (Reports, Photos & Schedule):*`,
+    shareUrl,
+  ].join("\n");
+}

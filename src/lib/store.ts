@@ -1,0 +1,256 @@
+import dns from "node:dns";
+import { promises as fs } from "fs";
+import path from "path";
+import { MongoClient } from "mongodb";
+import { createSeedCases, DEFAULT_CLINIC_NAME, DEFAULT_DOCTOR_NAME, DEFAULT_TIMINGS } from "./seed-data";
+import { Language, PatientCase } from "./types";
+
+const DATA_FILE = path.join(process.cwd(), "data", "okdoc-store.json");
+
+// Global in-memory fallback cache (also keeps dev HMR warm)
+const globalForStore = globalThis as typeof globalThis & {
+  __okdocMemoryCases?: PatientCase[];
+  __okdocMongoClient?: MongoClient;
+  __okdocMongoRetryAfter?: number;
+};
+
+function normalizeMongoUri(raw?: string): string | null {
+  const trimmed = raw?.trim().replace(/^["']|["']$/g, "");
+  if (!trimmed) return null;
+  if (trimmed.startsWith("mongodb://") || trimmed.startsWith("mongodb+srv://")) {
+    return trimmed;
+  }
+  // If user accidentally pasted a mongosh command containing mongodb+srv://... inside quotes
+  const match = trimmed.match(/mongodb(?:\+srv)?:\/\/[^\s"']+/);
+  if (match && !match[0].includes("<") && match[0].includes("@")) {
+    return match[0];
+  }
+  return null;
+}
+
+async function getMongoCollection() {
+  if (
+    globalForStore.__okdocMongoRetryAfter &&
+    Date.now() < globalForStore.__okdocMongoRetryAfter
+  ) {
+    return null;
+  }
+
+  const uri = normalizeMongoUri(process.env.MONGODB_URI);
+  if (!uri) {
+    if (process.env.MONGODB_URI?.trim()) {
+      console.warn(
+        "MONGODB_URI is not a valid mongodb:// or mongodb+srv:// connection string. Using local/in-memory fallback."
+      );
+    }
+    globalForStore.__okdocMongoRetryAfter = Date.now() + 120_000;
+    return null;
+  }
+
+  try {
+    if (uri.startsWith("mongodb+srv://")) {
+      try {
+        dns.setServers(["8.8.8.8", "1.1.1.1"]);
+      } catch {
+        // Ignore if environment disallows custom DNS servers
+      }
+    }
+    if (!globalForStore.__okdocMongoClient) {
+      globalForStore.__okdocMongoClient = new MongoClient(uri, {
+        serverSelectionTimeoutMS: 4000,
+      });
+      await globalForStore.__okdocMongoClient.connect();
+    }
+    const dbName = process.env.MONGODB_DB?.trim() || "okdoc";
+    const db = globalForStore.__okdocMongoClient.db(dbName);
+    return db.collection<PatientCase>("cases");
+  } catch (err) {
+    console.warn("MongoDB connection failed, using local store for 2m:", err);
+    globalForStore.__okdocMongoClient = undefined;
+    globalForStore.__okdocMongoRetryAfter = Date.now() + 120_000;
+    return null;
+  }
+}
+
+async function readLocalCases(): Promise<PatientCase[]> {
+  if (globalForStore.__okdocMemoryCases) {
+    return globalForStore.__okdocMemoryCases;
+  }
+
+  try {
+    const raw = await fs.readFile(DATA_FILE, "utf-8");
+    const parsed = JSON.parse(raw) as PatientCase[];
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      globalForStore.__okdocMemoryCases = parsed;
+      return parsed;
+    }
+  } catch {
+    // File does not exist yet or read-only FS
+  }
+
+  const seeded = createSeedCases();
+  globalForStore.__okdocMemoryCases = seeded;
+  await writeLocalCases(seeded);
+  return seeded;
+}
+
+async function writeLocalCases(cases: PatientCase[]): Promise<void> {
+  globalForStore.__okdocMemoryCases = cases;
+  try {
+    await fs.mkdir(path.dirname(DATA_FILE), { recursive: true });
+    await fs.writeFile(DATA_FILE, JSON.stringify(cases, null, 2), "utf-8");
+  } catch {
+    // Ignore on read-only serverless filesystems (in-memory store still holds state)
+  }
+}
+
+export async function listCases(): Promise<PatientCase[]> {
+  const col = await getMongoCollection();
+  if (col) {
+    const docs = await col.find({}, { projection: { _id: 0 } }).toArray();
+    if (docs.length === 0) {
+      const seeded = createSeedCases();
+      await col.insertMany(seeded);
+      return seeded;
+    }
+    return docs.sort(
+      (a, b) =>
+        new Date(b.lastActivityAt).getTime() -
+        new Date(a.lastActivityAt).getTime()
+    );
+  }
+
+  const local = await readLocalCases();
+  return [...local].sort(
+    (a, b) =>
+      new Date(b.lastActivityAt).getTime() -
+      new Date(a.lastActivityAt).getTime()
+  );
+}
+
+export async function getCaseById(id: string): Promise<PatientCase | null> {
+  const cases = await listCases();
+  return cases.find((c) => c.id === id) ?? null;
+}
+
+export async function getCaseByShareToken(
+  token: string
+): Promise<PatientCase | null> {
+  const cases = await listCases();
+  return cases.find((c) => c.shareToken === token) ?? null;
+}
+
+export async function saveCase(updated: PatientCase): Promise<PatientCase> {
+  const col = await getMongoCollection();
+  if (col) {
+    await col.updateOne(
+      { id: updated.id },
+      { $set: updated },
+      { upsert: true }
+    );
+    return updated;
+  }
+
+  const cases = await readLocalCases();
+  const idx = cases.findIndex((c) => c.id === updated.id);
+  const next = [...cases];
+  if (idx >= 0) {
+    next[idx] = updated;
+  } else {
+    next.unshift(updated);
+  }
+  await writeLocalCases(next);
+  return updated;
+}
+
+export interface CreateCaseInput {
+  name: string;
+  age: number;
+  gender: "M" | "F" | "Other";
+  preferredLanguage: Language;
+  phone: string;
+  email?: string;
+  telegramChatId?: string;
+  visitType: "teleconsult" | "opd";
+  availableTimings?: string;
+  initialComplaint?: string;
+}
+
+export async function createNewCase(
+  input: CreateCaseInput
+): Promise<PatientCase> {
+  const now = new Date().toISOString();
+  const slug = input.name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+  const suffix = Math.random().toString(36).slice(2, 6);
+
+  const newCase: PatientCase = {
+    id: `case-${slug || "patient"}-${suffix}`,
+    shareToken: `${slug || "patient"}-${suffix}`,
+    name: input.name.trim(),
+    age: Number(input.age) || 35,
+    gender: input.gender || "M",
+    preferredLanguage: input.preferredLanguage || "en",
+    phone: input.phone.trim() || "+91 98000 00000",
+    email: input.email?.trim() || "",
+    telegramChatId: input.telegramChatId?.trim() || "",
+    visitType: input.visitType || "opd",
+    doctorName: DEFAULT_DOCTOR_NAME,
+    clinicName: DEFAULT_CLINIC_NAME,
+    availableTimings: input.availableTimings?.trim() || DEFAULT_TIMINGS,
+    status: "needs_reply",
+    lastActivityAt: now,
+    lastPreview:
+      input.initialComplaint?.trim() ||
+      `New ${input.visitType === "teleconsult" ? "tele-consult" : "OPD"} case opened`,
+    sampleDictations: [
+      {
+        label: "Sample OPD Dictation",
+        text: `${input.name} presented for ${input.visitType === "teleconsult" ? "tele-consult" : "OPD"} review. Mild viral fever and throat irritation for 2 days, vitals stable. Tab. Dolo 650 mg SOS after food for fever, Tab. Montair LC 0-0-1 at night for 5 days, warm saline gargles twice daily. Follow up in 3 days during OPD 10 AM to 1:30 PM if symptoms persist. Red flags: high fever above 102F, breathing difficulty, severe weakness.`,
+      },
+    ],
+    attachments: [],
+    messages: input.initialComplaint?.trim()
+      ? [
+          {
+            id: `msg-${Date.now()}`,
+            sender: "patient",
+            text: input.initialComplaint.trim(),
+            sentAt: now,
+            channel: "portal",
+          },
+        ]
+      : [],
+    visits: [],
+  };
+
+  return saveCase(newCase);
+}
+
+export async function deleteCaseById(id: string): Promise<boolean> {
+  const col = await getMongoCollection();
+  if (col) {
+    const res = await col.deleteOne({ id });
+    return res.deletedCount > 0;
+  }
+
+  const cases = await readLocalCases();
+  const next = cases.filter((c) => c.id !== id);
+  if (next.length === cases.length) return false;
+  await writeLocalCases(next);
+  return true;
+}
+
+export async function resetSeedStore(): Promise<PatientCase[]> {
+  const seeded = createSeedCases();
+  const col = await getMongoCollection();
+  if (col) {
+    await col.deleteMany({});
+    await col.insertMany(seeded);
+    return seeded;
+  }
+  await writeLocalCases(seeded);
+  return seeded;
+}
