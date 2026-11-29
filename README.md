@@ -75,6 +75,14 @@ Most Indian doctors run busy OPD clinics and patient chats simultaneously—jugg
 
 ## Getting Started
 
+### Option A: One-Command Docker Start (Zero Secret Keys Required)
+```bash
+docker compose up --build
+```
+Then open [http://localhost:3000](http://localhost:3000). OkDoc starts cleanly with no `.env` file or API keys required (running with pre-loaded Indian OPD cases, built-in local clinical structuring fallback, and preview dispatch mode).
+
+### Option B: Local Node.js Development
+
 ### 1. Install dependencies
 ```bash
 npm install
