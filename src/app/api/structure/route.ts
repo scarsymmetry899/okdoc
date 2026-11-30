@@ -7,6 +7,8 @@ import { structureClinicalDictation } from "@/lib/gemini";
 import { getCaseById, saveCase } from "@/lib/store";
 import { VisitNote } from "@/lib/types";
 
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
   if (!(await isDoctorAuthenticatedRequest(req))) {
     return unauthorizedDoctorResponse();

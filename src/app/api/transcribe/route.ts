@@ -8,6 +8,8 @@ import {
 } from "@/lib/auth";
 import { getCaseByShareToken, isDemoSeedCaseId } from "@/lib/store";
 
+export const maxDuration = 60;
+
 const CLINICAL_DICTIONARY = [
   "OkDoc",
   "OPD",

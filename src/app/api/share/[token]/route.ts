@@ -12,6 +12,8 @@ import {
 } from "@/lib/store";
 import { Language, PatientAttachment, PatientMessage } from "@/lib/types";
 
+export const maxDuration = 60;
+
 const MAX_ATTACHMENTS_PER_CASE = 20;
 const MAX_BINARY_BYTES = 3 * 1024 * 1024;
 

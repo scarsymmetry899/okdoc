@@ -9,6 +9,8 @@ import { analyzeReportContent } from "@/lib/report-analyzer";
 import { getCaseByShareToken, isDemoSeedCaseId } from "@/lib/store";
 import { TestCategory } from "@/lib/types";
 
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();

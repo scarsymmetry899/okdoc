@@ -712,7 +712,7 @@ export async function structureClinicalDictation(
         apiKey,
         apiVersion: "v1beta",
         httpOptions: {
-          timeout: 20000,
+          timeout: 15000,
           retryOptions: { attempts: 1 },
         },
       });
@@ -817,7 +817,8 @@ ${rawDictation.trim()}
       for (const att of patient.attachments.slice(0, 2)) {
         if (!att.dataUrl?.includes(",")) continue;
         const base64Data = att.dataUrl.split(",", 2)[1];
-        if (!base64Data) continue;
+        // Skip oversized inline payloads (>900KB base64) when text insights are already indexed in attachmentContext
+        if (!base64Data || base64Data.length > 900_000) continue;
         if (att.mimeType === "application/pdf") {
           mediaParts.push({
             type: "document",
@@ -836,10 +837,7 @@ ${rawDictation.trim()}
         }
       }
 
-      const candidateModels = [
-        "gemini-3.5-flash-lite",
-        "gemini-4-hydrogen",
-      ] as const;
+      const candidateModels = ["gemini-3.5-flash-lite"] as const;
 
       const cooldowns = (globalForGemini.__okdocModelCooldowns ||= {});
       let rawText: string | null | undefined = null;
@@ -850,7 +848,7 @@ ${rawDictation.trim()}
           continue;
         }
         try {
-          const timeoutMs = model === "gemini-4-hydrogen" ? 12_000 : 18_000;
+          const timeoutMs = 15_000;
           const interaction = await withTimeout(
             ai.interactions.create({
               model,

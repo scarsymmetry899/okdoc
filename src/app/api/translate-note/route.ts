@@ -11,6 +11,8 @@ import {
 } from "@/lib/gemini";
 import { Language, StructuredClinicalNote } from "@/lib/types";
 
+export const maxDuration = 60;
+
 const LANG_TRANSLATION_FIELDS = {
   type: "object",
   properties: {
