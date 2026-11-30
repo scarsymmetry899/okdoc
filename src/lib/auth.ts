@@ -157,9 +157,13 @@ export function unauthorizedDoctorResponse(): NextResponse {
 }
 
 export function getClientIp(req: NextRequest): string {
+  const vercelIp = req.headers.get("x-vercel-forwarded-for")?.split(",")[0].trim();
+  if (vercelIp) return vercelIp;
+  const realIp = req.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
   const xff = req.headers.get("x-forwarded-for");
   if (xff) return xff.split(",")[0].trim() || "unknown";
-  return req.headers.get("x-real-ip")?.trim() || "unknown";
+  return "unknown";
 }
 
 /**

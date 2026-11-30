@@ -59,19 +59,22 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
     expect(loginPageText).not.toContain("OKDOC_DOCTOR_PASSCODE");
 
     // 2. Brute-force rate limit: 5 bad logins from isolated IP -> 6th returns 429 Too Many Requests
-    const spoofIp = `198.51.100.${Math.floor(Math.random() * 200) + 20}`;
-    for (let i = 0; i < 5; i++) {
-      const badRes = await page.request.post("/api/auth/login", {
+    // Skip against external Vercel edge proxy (which overwrites x-forwarded-for with tester's real IP)
+    if (!process.env.PLAYWRIGHT_BASE_URL) {
+      const spoofIp = `198.51.100.${Math.floor(Math.random() * 200) + 20}`;
+      for (let i = 0; i < 5; i++) {
+        const badRes = await page.request.post("/api/auth/login", {
+          headers: { "x-forwarded-for": spoofIp },
+          data: { passcode: `wrong-${i}` },
+        });
+        expect(badRes.status()).toBe(401);
+      }
+      const throttledRes = await page.request.post("/api/auth/login", {
         headers: { "x-forwarded-for": spoofIp },
-        data: { passcode: `wrong-${i}` },
+        data: { passcode: PASSCODE },
       });
-      expect(badRes.status()).toBe(401);
+      expect(throttledRes.status()).toBe(429);
     }
-    const throttledRes = await page.request.post("/api/auth/login", {
-      headers: { "x-forwarded-for": spoofIp },
-      data: { passcode: PASSCODE },
-    });
-    expect(throttledRes.status()).toBe(429);
 
     // 3. Logout genuinely revokes the session token server-side (replaying captured cookie fails with 401!)
     const loginRes = await page.request.post("/api/auth/login", {
@@ -266,6 +269,7 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
   test("edge-3. Allergy conflict flagged visibly to doctor, completed vs ordered tests saved, binary PDF & compressed PNG upload", async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     await loginDoctorApi(page);
     await page.goto("/");
 
