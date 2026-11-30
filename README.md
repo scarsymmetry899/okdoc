@@ -4,6 +4,17 @@
 
 ---
 
+## For judges
+
+- **Live app:** https://okdoc-mocha.vercel.app
+- **Doctor inbox:** passcode-protected. Official judges can sign in with the clinic judge passcode configured as the Vercel env var `OKDOC_JUDGE_PASSCODE` (same doctor session as the clinic passcode). The value is not in this repository; the team will share it with official judges on request.
+- **No-login patient sample (Ramesh Kumar):** https://okdoc-mocha.vercel.app/patient/ramesh-kumar-4f8b2a9c1e6d
+- **Repo:** https://github.com/scarsymmetry899/okdoc
+- **Start with no API keys:** `docker compose up --build`, then open http://localhost:3000
+- **Demo video:** https://youtu.be/d6TKIdc7K6U
+
+---
+
 ## Why OkDoc?
 
 Most Indian OPD, tele-consult, and busy **hospital/surgical doctors** cannot keep walking back and forth between wards, OPD rooms, and the operating theatre (OT) just to check on a patient, read scattered chat threads, and type updates before heading to surgery. Typing the same update three times slows down care and pushes documentation to midnight.
@@ -30,11 +41,11 @@ Most Indian OPD, tele-consult, and busy **hospital/surgical doctors** cannot kee
 - **Light & Dark Mode:** Accessible contrast with `48px` minimum tap targets and `16px` rounded cards.
 
 ### 2. Wispr Flow-Ready Voice Dictation & In-App Audio Recording
-- **Auto-focused Composer:** Labeled `"Hold Wispr Flow and speak naturally (diagnosis, medicines, follow-up, care instructions, next consult window)"` with live word counter, pulsing waveform, and 1-click **"Try sample dictation"** buttons.
-- **Built-in Mic Recorder (`/api/transcribe`):** Records audio in-browser as 16 kHz mono WAV and transcribes via **Wispr Flow Voice Interface API** (`WISPR_FLOW_API_KEY`) when configured, with automatic **Gemini Audio** (`gemini-3.5-flash-lite` on `v1beta`) fallback.
+- **Auto-focused Composer:** Labeled `"Hold Wispr Flow and speak naturally (diagnosis, medicines, follow-up, care instructions, next consult window)"` with live word counter, pulsing waveform, and 1-click **"Try sample dictation"** buttons. Doctors dictate with the **Wispr Flow desktop app**, which types into this box.
+- **Built-in Mic Recorder (`/api/transcribe`):** Records audio in-browser as 16 kHz mono WAV and transcribes with **Gemini Audio** (`gemini-3.5-flash-lite` on `v1beta`) by default. The **Wispr Flow Voice Interface API** is used only if `WISPR_FLOW_API_KEY` is set (enterprise access).
 
 ### 3. AI Clinical Structuring & Editable Review Panel (`/api/structure`)
-- Powered by `@google/genai` (`gemini-4-hydrogen` with automatic fast failover to `gemini-3.5-flash-lite`, plus deterministic local demo fallback if `GEMINI_API_KEY` is omitted).
+- Powered by `@google/genai` (`gemini-3.5-flash-lite`, plus a deterministic local demo fallback if `GEMINI_API_KEY` is omitted).
 - Editable structured cards:
   - **Chief Complaint / Context**
   - **Diagnosis / Clinical Impression**
@@ -66,7 +77,7 @@ Most Indian OPD, tele-consult, and busy **hospital/surgical doctors** cannot kee
 
 - **Framework:** Next.js 16 (App Router, TypeScript) + React 19
 - **Styling:** Tailwind CSS v4 (`Inter`, `Noto Sans Devanagari`, `Noto Sans Telugu`) + `lucide-react`
-- **AI:** Google Gemini via `@google/genai` (`interactions.create` with structured JSON Schema) + optional Wispr Flow API
+- **AI:** Google Gemini via `@google/genai` (`interactions.create` with structured JSON Schema, `gemini-3.5-flash-lite`). The Wispr Flow Voice Interface API is optional and used only when `WISPR_FLOW_API_KEY` is set (enterprise).
 - **Database:** MongoDB Atlas (`mongodb` Node.js driver) with automatic local JSON (`data/okdoc-store.json`) / in-memory fallback
 - **Messaging:** Telegram Bot API & Resend Email API
 - **Testing:** Playwright E2E (`@playwright/test`)
@@ -96,15 +107,17 @@ cp .env.example .env.local
 
 | Variable | Purpose | Required? |
 |---|---|---|
-| `GEMINI_API_KEY` | Live Gemini clinical structuring, Hindi/Telugu summaries, and audio fallback | Recommended (falls back to local demo parser if empty) |
-| `WISPR_FLOW_API_KEY` | In-app Wispr Flow Voice Interface API transcription | Optional (falls back to Gemini audio or OS Wispr Flow app) |
+| `GEMINI_API_KEY` | Live Gemini clinical structuring, Hindi/Telugu summaries, and in-app audio transcription (`gemini-3.5-flash-lite`) | Recommended (falls back to local demo parser if empty) |
+| `WISPR_FLOW_API_KEY` | In-app Wispr Flow Voice Interface API transcription | Optional; used only if set (enterprise). Otherwise the in-app mic uses Gemini audio, and doctors can dictate with the Wispr Flow desktop app into the box. |
 | `TELEGRAM_BOT_TOKEN` | Telegram Bot API token from `@BotFather` | Optional (runs in preview mode if empty) |
 | `TELEGRAM_DEFAULT_CHAT_ID` | Default Telegram chat ID for quick testing | Optional |
 | `RESEND_API_KEY` | Resend API key for email care sheets | Optional (runs in preview mode if empty) |
 | `RESEND_FROM_EMAIL` | Sender address (defaults to `OkDoc Clinic <onboarding@resend.dev>`) | Optional |
 | `MONGODB_URI` | MongoDB Atlas `mongodb+srv://...` connection string | Optional (falls back to local JSON/in-memory store if empty) |
 | `MONGODB_DB` | MongoDB database name (defaults to `okdoc`) | Optional |
-| `OKDOC_JUDGE_PASSCODE` | Extra clinic passcode that signs in as the doctor when set | Optional (leave unset for a single passcode) |
+| `OKDOC_DOCTOR_PASSCODE` | Clinic doctor passcode | Required in production. Never commit a real value. |
+| `OKDOC_AUTH_SECRET` | Session signing secret | Required in production. Never commit a real value. |
+| `OKDOC_JUDGE_PASSCODE` | Extra clinic passcode that signs in as the doctor when set | Optional (leave unset for a single passcode). Never commit a real value. |
 
 > **MongoDB Atlas Note:** Ensure your current IP (or `0.0.0.0/0` for Vercel) is added under **MongoDB Atlas → Network Access** and URL-encode any special characters in `<db_password>`.
 
@@ -112,7 +125,7 @@ cp .env.example .env.local
 ```bash
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) for the Doctor Inbox, or visit `/patient/ramesh-kumar-opd` for a sample Patient Care View.
+Open [http://localhost:3000](http://localhost:3000) for the Doctor Inbox, or visit [`/patient/ramesh-kumar-4f8b2a9c1e6d`](https://okdoc-mocha.vercel.app/patient/ramesh-kumar-4f8b2a9c1e6d) for a sample Patient Care View.
 
 ---
 
@@ -147,7 +160,7 @@ src/
 │   │   ├── health/             # Integration status endpoint
 │   │   ├── share/[token]/      # Public patient lookup by share token
 │   │   ├── structure/          # Gemini clinical structuring + EN/HI/TE summaries
-│   │   └── transcribe/         # Wispr Flow API + Gemini audio fallback
+│   │   └── transcribe/         # Gemini audio; optional Wispr Flow API if key is set
 │   ├── patient/[token]/        # Public no-login Patient Care View
 │   ├── globals.css             # Tailwind v4 theme, dark mode, print & waveform styles
 │   ├── layout.tsx              # Inter + Noto Sans Devanagari + Noto Sans Telugu fonts
