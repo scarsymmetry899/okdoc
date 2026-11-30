@@ -228,9 +228,12 @@ export function DoctorInbox({
       );
       const wasApprovedOrSent =
         activeVisit.status === "sent" || activeVisit.structured.doctorApproved;
-      const revisionId = activeVisit.id.startsWith("visit-rev-")
-        ? activeVisit.id
-        : `visit-rev-${activeVisit.id}`;
+      const existingChildDraft = wasApprovedOrSent
+        ? selectedCase.visits.find(
+            (v) => v.status === "draft" && v.supersedesVisitId === activeVisit.id
+          )
+        : undefined;
+      const revisionId = existingChildDraft?.id || `visit-rev-${Date.now()}`;
       const visitToSave: VisitNote = {
         ...activeVisit,
         id: wasApprovedOrSent ? revisionId : activeVisit.id,

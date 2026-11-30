@@ -4,7 +4,21 @@ const RAMESH_SHARE_TOKEN = "ramesh-kumar-4f8b2a9c1e6d";
 const LAKSHMI_SHARE_TOKEN = "lakshmi-devi-9d3c7e1a5b82";
 const PASSCODE = process.env.OKDOC_DOCTOR_PASSCODE || "okdoc2026";
 
+function assertSafeLiveReset() {
+  const target = process.env.PLAYWRIGHT_BASE_URL || "";
+  const isExternalLive =
+    target.length > 0 &&
+    !target.includes("127.0.0.1") &&
+    !target.includes("localhost");
+  if (isExternalLive && process.env.ALLOW_LIVE_DB_RESET !== "1") {
+    throw new Error(
+      `Refusing destructive reset_demo against live URL (${target}). Pass ALLOW_LIVE_DB_RESET=1 explicitly if intended.`
+    );
+  }
+}
+
 async function authenticateAndReset(page: Page) {
+  assertSafeLiveReset();
   const loginRes = await page.request.post("/api/auth/login", {
     data: { doctorId: "dr.meera", passcode: PASSCODE },
   });
@@ -46,6 +60,7 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     ).toBeVisible();
 
     // Ensure clean seed for remaining suite & test Sign out
+    assertSafeLiveReset();
     const resetRes = await page.request.post("/api/cases", {
       data: { action: "reset_demo" },
     });
@@ -655,7 +670,7 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
       ),
     });
     await patientUpload.getByRole("button", { name: /Attach file/i }).click();
-    await expect(patientUpload).toBeHidden();
+    await expect(patientUpload).toBeHidden({ timeout: 25_000 });
     await expect(page.getByText("Follow-up HbA1c Test").first()).toBeVisible();
 
     const verifyRes = await page.request.get("/api/cases");

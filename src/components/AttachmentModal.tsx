@@ -254,31 +254,33 @@ export function UploadAttachmentModal({
       let aiInsights: string | undefined;
       let finalCategory: TestCategory = testCategory;
 
-      try {
-        const analysisRes = await fetch("/api/analyze-report", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: resolvedTitle,
-            kind,
-            fileName: file.name,
-            mimeType: resolvedMime,
-            dataUrl,
-            testCategory,
-            patientName,
-            shareToken,
-          }),
-        });
-        if (analysisRes.ok) {
-          const analysis = await analysisRes.json();
-          if (analysis.summaryTag) summaryTag = analysis.summaryTag;
-          if (Array.isArray(analysis.highlights))
-            highlights = analysis.highlights;
-          if (analysis.aiInsights) aiInsights = analysis.aiInsights;
-          if (analysis.testCategory) finalCategory = analysis.testCategory;
+      if (uploadedBy !== "patient") {
+        try {
+          const analysisRes = await fetch("/api/analyze-report", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              title: resolvedTitle,
+              kind,
+              fileName: file.name,
+              mimeType: resolvedMime,
+              dataUrl,
+              testCategory,
+              patientName,
+              shareToken,
+            }),
+          });
+          if (analysisRes.ok) {
+            const analysis = await analysisRes.json();
+            if (analysis.summaryTag) summaryTag = analysis.summaryTag;
+            if (Array.isArray(analysis.highlights))
+              highlights = analysis.highlights;
+            if (analysis.aiInsights) aiInsights = analysis.aiInsights;
+            if (analysis.testCategory) finalCategory = analysis.testCategory;
+          }
+        } catch {
+          // fallback cleanly without blocking attachment save
         }
-      } catch {
-        // fallback cleanly without blocking attachment save
       }
 
       const attachment: PatientAttachment = {

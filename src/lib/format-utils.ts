@@ -230,15 +230,31 @@ export function parseFollowUpDate(
     const dmy = text.match(dmyRegex);
     const mdy = text.match(mdyRegex);
     if (dmy) {
-      const yr = dmy[3] ? Number(dmy[3]) : base.getFullYear();
-      const candidate = new Date(yr, monthIndex(dmy[2]), Number(dmy[1]));
+      let yr = dmy[3] ? Number(dmy[3]) : base.getFullYear();
+      let candidate = new Date(yr, monthIndex(dmy[2]), Number(dmy[1]));
+      if (
+        !dmy[3] &&
+        !Number.isNaN(candidate.getTime()) &&
+        base.getTime() - candidate.getTime() > 30 * 24 * 60 * 60 * 1000
+      ) {
+        yr += 1;
+        candidate = new Date(yr, monthIndex(dmy[2]), Number(dmy[1]));
+      }
       if (!Number.isNaN(candidate.getTime())) {
         target = candidate;
         dateMatched = true;
       }
     } else if (mdy) {
-      const yr = mdy[3] ? Number(mdy[3]) : base.getFullYear();
-      const candidate = new Date(yr, monthIndex(mdy[1]), Number(mdy[2]));
+      let yr = mdy[3] ? Number(mdy[3]) : base.getFullYear();
+      let candidate = new Date(yr, monthIndex(mdy[1]), Number(mdy[2]));
+      if (
+        !mdy[3] &&
+        !Number.isNaN(candidate.getTime()) &&
+        base.getTime() - candidate.getTime() > 30 * 24 * 60 * 60 * 1000
+      ) {
+        yr += 1;
+        candidate = new Date(yr, monthIndex(mdy[1]), Number(mdy[2]));
+      }
       if (!Number.isNaN(candidate.getTime())) {
         target = candidate;
         dateMatched = true;
@@ -246,13 +262,20 @@ export function parseFollowUpDate(
     }
   }
 
-  // 3. Relative durations: "after 6 weeks", "in 5 days", "2 months", "tomorrow"
+  // 3. Relative durations: "72 hours", "after 6 weeks", "in 5 days", "2 months", "tomorrow", "today"
   if (!dateMatched) {
+    const relHour = text.match(/\b(\d+)\s*(?:hours?|hrs?|hr)\b/i);
     const relWeek = text.match(/\b(\d+)\s*(?:weeks?|wks?)\b/i);
     const relDay = text.match(/\b(\d+)\s*(?:days?|din)\b/i);
     const relMonth = text.match(/\b(\d+)\s*(?:months?|mos?)\b/i);
-    if (/\btomorrow\b/i.test(text)) {
+    if (/\btoday\b/i.test(text)) {
+      target = new Date(base.getTime());
+      dateMatched = true;
+    } else if (/\btomorrow\b/i.test(text)) {
       target = new Date(base.getTime() + 24 * 60 * 60 * 1000);
+      dateMatched = true;
+    } else if (relHour) {
+      target = new Date(base.getTime() + Number(relHour[1]) * 60 * 60 * 1000);
       dateMatched = true;
     } else if (relWeek) {
       target = new Date(
@@ -325,8 +348,11 @@ export function downloadFollowUpIcs(opts: {
   clinicName: string;
   followUpText: string;
   timings: string;
+  anchorDate?: string | Date;
 }) {
-  const start = parseFollowUpDate(opts.followUpText);
+  const anchor = opts.anchorDate ? new Date(opts.anchorDate) : new Date();
+  const safeAnchor = Number.isNaN(anchor.getTime()) ? new Date() : anchor;
+  const start = parseFollowUpDate(opts.followUpText, safeAnchor);
   const end = new Date(start.getTime() + 30 * 60 * 1000);
   const dtStart = formatLocalIcsStamp(start);
   const dtEnd = formatLocalIcsStamp(end);

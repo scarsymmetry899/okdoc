@@ -12,6 +12,88 @@ import {
 } from "@/lib/store";
 import { Language, PatientAttachment, PatientMessage } from "@/lib/types";
 
+const MAX_ATTACHMENTS_PER_CASE = 20;
+const MAX_BINARY_BYTES = 3 * 1024 * 1024;
+
+function validateUploadedFileMagicBytes(
+  dataUrl: string,
+  claimedMime: string
+): { valid: boolean; reason?: string } {
+  const commaIdx = dataUrl.indexOf(",");
+  if (!dataUrl.startsWith("data:") || commaIdx < 5) {
+    return { valid: false, reason: "Invalid file encoding." };
+  }
+  const header = dataUrl.slice(0, commaIdx).toLowerCase();
+  const rawPayload = dataUrl.slice(commaIdx + 1);
+  let buf: Buffer;
+  try {
+    buf = header.includes(";base64")
+      ? Buffer.from(rawPayload, "base64")
+      : Buffer.from(decodeURIComponent(rawPayload), "utf8");
+  } catch {
+    return { valid: false, reason: "Malformed file payload." };
+  }
+
+  if (buf.length < 4 || buf.length > MAX_BINARY_BYTES) {
+    return { valid: false, reason: "Uploaded file must be between 4 B and 3 MB." };
+  }
+
+  const mime = claimedMime.toLowerCase();
+  if (mime === "application/pdf") {
+    if (buf.subarray(0, 5).toString("ascii") !== "%PDF-") {
+      return { valid: false, reason: "File contents do not match a valid PDF document." };
+    }
+    return { valid: true };
+  }
+
+  if (mime === "image/png") {
+    const pngSig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    if (buf.length < 8 || !buf.subarray(0, 8).equals(pngSig)) {
+      return { valid: false, reason: "File contents do not match PNG format." };
+    }
+    return { valid: true };
+  }
+
+  if (mime === "image/jpeg" || mime === "image/jpg") {
+    if (buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) {
+      return { valid: false, reason: "File contents do not match JPEG format." };
+    }
+    return { valid: true };
+  }
+
+  if (mime === "image/webp") {
+    if (
+      buf.length < 12 ||
+      buf.subarray(0, 4).toString("ascii") !== "RIFF" ||
+      buf.subarray(8, 12).toString("ascii") !== "WEBP"
+    ) {
+      return { valid: false, reason: "File contents do not match WebP format." };
+    }
+    return { valid: true };
+  }
+
+  if (mime === "image/gif") {
+    const sig = buf.subarray(0, 6).toString("ascii");
+    if (sig !== "GIF87a" && sig !== "GIF89a") {
+      return { valid: false, reason: "File contents do not match GIF format." };
+    }
+    return { valid: true };
+  }
+
+  if (mime === "image/svg+xml") {
+    const text = buf.toString("utf8").trim().toLowerCase();
+    if (!text.includes("<svg")) {
+      return { valid: false, reason: "Invalid SVG document." };
+    }
+    if (/<script|on[a-z]+\s*=|javascript:|<foreignobject/i.test(text)) {
+      return { valid: false, reason: "Unsafe SVG content rejected." };
+    }
+    return { valid: true };
+  }
+
+  return { valid: false, reason: "Unsupported file format. Upload PDF, PNG, JPEG, or WebP." };
+}
+
 export async function GET(
   _req: NextRequest,
   context: { params: Promise<{ token: string }> }
@@ -40,8 +122,37 @@ export async function POST(
 
     const body = await req.json();
     const now = new Date().toISOString();
+    const ip = getClientIp(req);
+    const isDemo = isDemoSeedCaseId(patientCase.id);
 
     if (body?.action === "upload_report" && body?.attachment) {
+      if (patientCase.attachments.length >= MAX_ATTACHMENTS_PER_CASE) {
+        return NextResponse.json(
+          { error: "Maximum report attachment limit reached for this case." },
+          { status: 429 }
+        );
+      }
+
+      const uploadLimit = await checkRateLimit(
+        isDemo
+          ? `patient-upload-demo:${ip}`
+          : `patient-upload:${patientCase.id}:${ip}`,
+        isDemo ? 5 : 6,
+        24 * 60 * 60 * 1000
+      );
+      if (!uploadLimit.allowed) {
+        return NextResponse.json(
+          {
+            error:
+              "Upload limit reached for this care link. Try again later or contact the clinic.",
+          },
+          {
+            status: 429,
+            headers: { "Retry-After": String(uploadLimit.retryAfterSec) },
+          }
+        );
+      }
+
       const incoming = body.attachment as Partial<PatientAttachment>;
       const dataUrl =
         typeof incoming.dataUrl === "string" ? incoming.dataUrl : "";
@@ -50,18 +161,10 @@ export async function POST(
           ? incoming.mimeType
           : "application/pdf";
 
-      if (!dataUrl || dataUrl.length > 4 * 1024 * 1024) {
+      const fileCheck = validateUploadedFileMagicBytes(dataUrl, mimeType);
+      if (!fileCheck.valid) {
         return NextResponse.json(
-          { error: "Report file must be present and under 3 MB." },
-          { status: 400 }
-        );
-      }
-
-      const isAllowedMime =
-        mimeType === "application/pdf" || mimeType.startsWith("image/");
-      if (!isAllowedMime) {
-        return NextResponse.json(
-          { error: "Unsupported report file type." },
+          { error: fileCheck.reason || "Invalid report file." },
           { status: 400 }
         );
       }
@@ -78,17 +181,7 @@ export async function POST(
       const safeKind =
         incoming.kind === "wound_photo" ? "wound_photo" : "lab_pdf";
 
-      let allowGemini = !isDemoSeedCaseId(patientCase.id);
-      if (allowGemini) {
-        const ip = getClientIp(req);
-        const quota = await checkRateLimit(
-          `patient-upload-ai:${patientCase.id}:${ip}`,
-          6,
-          24 * 60 * 60 * 1000
-        );
-        if (!quota.allowed) allowGemini = false;
-      }
-
+      const allowGemini = !isDemo;
       const verifiedAnalysis = await analyzeReportContent({
         title: safeTitle,
         kind: safeKind,
@@ -138,6 +231,21 @@ export async function POST(
         attachment: savedAttachment,
         patientCase: sanitizeCaseForPatient(updated),
       });
+    }
+
+    const msgLimit = await checkRateLimit(
+      `patient-msg:${patientCase.id}:${ip}`,
+      12,
+      60 * 60 * 1000
+    );
+    if (!msgLimit.allowed) {
+      return NextResponse.json(
+        { error: "Too many messages sent. Please wait before sending again." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(msgLimit.retryAfterSec) },
+        }
+      );
     }
 
     const text = typeof body?.text === "string" ? body.text.trim().slice(0, 2000) : "";

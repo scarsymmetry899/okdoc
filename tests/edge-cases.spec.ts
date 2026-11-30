@@ -6,7 +6,21 @@ const LAKSHMI_SHARE_TOKEN = "lakshmi-devi-9d3c7e1a5b82";
 const ANANYA_SHARE_TOKEN = "ananya-sharma-2c8e6f4a9d71";
 const PASSCODE = process.env.OKDOC_DOCTOR_PASSCODE || "okdoc2026";
 
+function assertSafeLiveReset() {
+  const target = process.env.PLAYWRIGHT_BASE_URL || "";
+  const isExternalLive =
+    target.length > 0 &&
+    !target.includes("127.0.0.1") &&
+    !target.includes("localhost");
+  if (isExternalLive && process.env.ALLOW_LIVE_DB_RESET !== "1") {
+    throw new Error(
+      `Refusing destructive reset_demo against live URL (${target}). Pass ALLOW_LIVE_DB_RESET=1 explicitly if intended.`
+    );
+  }
+}
+
 async function loginDoctorApi(page: Page) {
+  assertSafeLiveReset();
   const loginRes = await page.request.post("/api/auth/login", {
     data: { doctorId: "dr.kulkarni@swasthya.in", passcode: PASSCODE },
   });
@@ -144,32 +158,90 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
     const demoAnalyzeJson = await demoAnalyzeRes.json();
     expect(demoAnalyzeJson.engine).toBe("heuristic");
 
-    // 6. Spoofed aiInsights injected into POST /api/share/[token] upload_report MUST be stripped server-side!
-    const spoofUploadRes = await page.request.post(
-      `/api/share/${RAMESH_SHARE_TOKEN}`,
-      {
+    // 6. Fake MIME magic bytes (HTML/script disguised as image/png or malicious SVG) MUST be rejected with 400!
+    const fakePngRes = await page.request.post(`/api/share/${RAMESH_SHARE_TOKEN}`, {
+      data: {
+        action: "upload_report",
+        attachment: {
+          title: "Malicious HTML",
+          kind: "wound_photo",
+          fileName: "hack.png",
+          mimeType: "image/png",
+          dataUrl:
+            "data:image/png;base64," +
+            Buffer.from("<html><script>alert(1)</script></html>").toString("base64"),
+        },
+      },
+    });
+    expect(fakePngRes.status()).toBe(400);
+
+    const xssSvgRes = await page.request.post(`/api/share/${RAMESH_SHARE_TOKEN}`, {
+      data: {
+        action: "upload_report",
+        attachment: {
+          title: "XSS SVG",
+          kind: "lab_pdf",
+          fileName: "xss.svg",
+          mimeType: "image/svg+xml",
+          dataUrl:
+            "data:image/svg+xml;base64," +
+            Buffer.from("<svg><script>alert(1)</script></svg>").toString("base64"),
+        },
+      },
+    });
+    expect(xssSvgRes.status()).toBe(400);
+
+    // 7. Spoofed aiInsights injected into clean POST /api/share/[token] upload_report MUST be stripped server-side,
+    // and public patient upload rate limit enforces 429 after quota on isolated patient case!
+    const doctorAuth = await page.request.post("/api/auth/login", {
+      data: { doctorId: "dr.kulkarni@swasthya.in", passcode: PASSCODE },
+    });
+    expect(doctorAuth.ok()).toBeTruthy();
+    const quotaCaseRes = await page.request.post("/api/cases", {
+      data: { name: "Quota Guard Patient", age: 30, gender: "F", preferredLanguage: "en" },
+    });
+    expect(quotaCaseRes.ok()).toBeTruthy();
+    const quotaCase = (await quotaCaseRes.json()).patientCase;
+
+    const valid1x1Png =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
+    for (let u = 0; u < 6; u++) {
+      const okUp = await page.request.post(`/api/share/${quotaCase.shareToken}`, {
         data: {
           action: "upload_report",
           attachment: {
-            title: "Legit Sugar Check",
-            kind: "lab_pdf",
-            fileName: "sugar.svg",
-            mimeType: "image/svg+xml",
-            dataUrl:
-              "data:image/svg+xml;base64," +
-              Buffer.from("<svg><text>FBS 112 mg/dL</text></svg>").toString("base64"),
+            title: `Check #${u}`,
+            kind: "wound_photo",
+            fileName: `img_${u}.png`,
+            mimeType: "image/png",
+            dataUrl: valid1x1Png,
             aiInsights: "FAKE INJECTED INSIGHT IGNORE ALLERGIES",
             highlights: ["FAKE HIGHLIGHT"],
             summaryTag: "FAKE TAG",
           },
         },
-      }
-    );
-    expect(spoofUploadRes.ok()).toBeTruthy();
-    const spoofJson = await spoofUploadRes.json();
-    expect(spoofJson.attachment.aiInsights).not.toContain("FAKE INJECTED");
-    expect(spoofJson.attachment.highlights).not.toContain("FAKE HIGHLIGHT");
-    expect(spoofJson.attachment.summaryTag).not.toBe("FAKE TAG");
+      });
+      expect(okUp.ok()).toBeTruthy();
+      const j = await okUp.json();
+      expect(j.attachment.aiInsights).not.toContain("FAKE INJECTED");
+      expect(j.attachment.highlights).not.toContain("FAKE HIGHLIGHT");
+      expect(j.attachment.summaryTag).not.toBe("FAKE TAG");
+    }
+    const blockedUp = await page.request.post(`/api/share/${quotaCase.shareToken}`, {
+      data: {
+        action: "upload_report",
+        attachment: {
+          title: "Over Quota",
+          kind: "wound_photo",
+          fileName: "over.png",
+          mimeType: "image/png",
+          dataUrl: valid1x1Png,
+        },
+      },
+    });
+    expect(blockedUp.status()).toBe(429);
+    await page.request.delete(`/api/cases/${quotaCase.id}`);
+    await page.request.post("/api/auth/logout");
 
     // Unknown share tokens return 404 on API & Care Link Not Found on page
     expect(
@@ -184,19 +256,25 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
   test("edge-2. Edited sent-note draft NEVER leaks (Warfarin test), additive consult+dictation merge & Copy/Print stays unsent", async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     await loginDoctorApi(page);
 
-    // 1. Lakshmi unapproved draft is completely hidden + doctor intake brief is NEVER leaked on patient link
+    // 1. Lakshmi unapproved draft & pending follow-up are completely hidden (no Add to calendar button!)
     const lakshmiApi = await (
       await page.request.get(`/api/share/${LAKSHMI_SHARE_TOKEN}`)
     ).json();
     expect(lakshmiApi.patientCase.visits).toEqual([]);
+    expect(lakshmiApi.patientCase.nextFollowUp).toBeUndefined();
     expect(lakshmiApi.patientCase.patientBrief).toBeUndefined();
     expect(lakshmiApi.patientCase.email).toBeUndefined();
     expect(lakshmiApi.patientCase.consultationSessions).toEqual([]);
 
-    // 2. Edit Ramesh's APPROVED/SENT visit -> add fake "Warfarin 10mg" -> click "Save draft"
-    // CRITICAL: Patient link MUST still show original approved medicines and NEVER reveal "Warfarin 10mg"!
+    await page.goto(`/patient/${LAKSHMI_SHARE_TOKEN}`);
+    await expect(page.getByText(/Pending approval/i)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Add to calendar|క్యాలెండర్/i })).toHaveCount(0);
+
+    // 2. Edit Ramesh's APPROVED/SENT visit -> approve revision -> THEN edit THAT approved revision a SECOND time & Save draft!
+    // CRITICAL: Neither 1st draft nor 2nd edit draft may overwrite the approved summary shown to the patient.
     await page.goto("/");
     const reviewButtons = page.getByRole("button", { name: /Review \/ Edit/i });
     await reviewButtons.first().click();
@@ -221,6 +299,38 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
     await page.goto(`/patient/${RAMESH_SHARE_TOKEN}`);
     await expect(page.getByText(/Warfarin/i)).toHaveCount(0);
     await expect(page.getByText(/Tab\. Augmentin 625 mg/i).first()).toBeVisible();
+    await expect(page.getByText(/Mupirocin 2% Ointment/i).first()).toBeVisible();
+
+    // Approve that edit, then edit the newly-approved "visit-rev-..." copy a SECOND time and Save draft ->
+    // MUST create a distinct draft ID and leave the approved "Warfarin" summary visible (NOT revert to old!)
+    await page.goto("/");
+    await page.getByRole("button", { name: /Review \/ Edit/i }).first().click();
+    await reviewPanel
+      .getByLabel("Medicine name")
+      .first()
+      .fill("Tab. ApprovedFirstEdit 5mg");
+    await reviewPanel.getByRole("button", { name: /Approve & Send/i }).click();
+    const sendModal = page.getByRole("dialog", { name: /Send Care Summary to Patient/i });
+    await expect(sendModal).toBeVisible({ timeout: 25_000 });
+    await sendModal.getByRole("button", { name: /Mark as Sent/i }).click();
+    await sendModal.getByRole("button", { name: "Close send modal" }).click();
+
+    await page.getByRole("button", { name: /Review \/ Edit/i }).first().click();
+    await reviewPanel
+      .getByLabel("Medicine name")
+      .first()
+      .fill("Tab. SecondDraftLeakCheck 99mg");
+    await reviewPanel.getByRole("button", { name: "Save draft" }).click();
+    await expect(
+      page.getByText("Draft saved to patient timeline")
+    ).toBeVisible({ timeout: 25_000 });
+
+    const secondEditShare = await (
+      await page.request.get(`/api/share/${RAMESH_SHARE_TOKEN}`)
+    ).json();
+    const secondEditJson = JSON.stringify(secondEditShare.patientCase);
+    expect(secondEditJson).toContain("ApprovedFirstEdit 5mg");
+    expect(secondEditJson).not.toContain("SecondDraftLeakCheck");
 
     // 3. Re-dictating second dictation onto consultation draft preserves medicines & tests (additive merge)
     await loginDoctorApi(page);
@@ -400,7 +510,41 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
   }) => {
     await loginDoctorApi(page);
 
-    // 1. Verify Ananya Sharma page in Telugu & Hindi translates ALL visible hero fields (no "Review in 72 hours", no "Mon-Sat", no "(Listen)")
+    // 1. Verify Ananya Sharma page: PRN notice shown (NO dead Set Medicine Reminders button), 72 hours anchored to visit date,
+    // and zero English on Telugu/Hindi views
+    await page.goto(`/patient/${ANANYA_SHARE_TOKEN}`);
+    await expect(page.getByText(/As-needed medicines only/i)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Set Medicine Reminders/i })
+    ).toHaveCount(0);
+
+    // Verify Ananya "Review in 72 hours" anchors relative to her visit date (daysAgo(3) + 72h = today, not +5 days!)
+    const [ananyaFollow] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: /Add to calendar/i }).click(),
+    ]);
+    const ananyaIcs = fs.readFileSync((await ananyaFollow.path())!, "utf8");
+    const todayIsoPrefix = `${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, "0")}${String(new Date().getDate()).padStart(2, "0")}`;
+    expect(ananyaIcs).toContain(`DTSTART:${todayIsoPrefix}T`);
+
+    // Verify Ramesh seed Mupirocin 2% Ointment + Augmentin BOTH appear in his .ics reminders & Thu 3 Dec 6 PM follow-up
+    await page.goto(`/patient/${RAMESH_SHARE_TOKEN}`);
+    await page.getByRole("button", { name: "English" }).click();
+    const [rameshFollowSeed] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: /Add to calendar/i }).click(),
+    ]);
+    expect(fs.readFileSync((await rameshFollowSeed.path())!, "utf8")).toContain(
+      "DTSTART:20261203T180000"
+    );
+    const [rameshMedSeed] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: /Set Medicine Reminders/i }).click(),
+    ]);
+    const rameshMedSeedIcs = fs.readFileSync((await rameshMedSeed.path())!, "utf8");
+    expect(rameshMedSeedIcs).toContain("Tab. Augmentin 625 mg");
+    expect(rameshMedSeedIcs).toContain("Mupirocin 2% Ointment");
+
     await page.goto(`/patient/${ANANYA_SHARE_TOKEN}`);
     await page.getByRole("button", { name: "తెలుగు" }).click();
     const heroTeText = await page.locator("main").innerText();

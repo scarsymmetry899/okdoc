@@ -302,6 +302,7 @@ export function sanitizeCaseForPatient(c: PatientCase): PatientCase {
     ...c,
     email: undefined,
     telegramChatId: undefined,
+    nextFollowUp: approvedVisits.length > 0 ? c.nextFollowUp : undefined,
     lastPreview: "",
     patientBrief: undefined,
     sampleDictations: [],

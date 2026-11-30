@@ -63,6 +63,7 @@ const UI_STRINGS: Record<
     browserAlertsOn: string;
     browserAlertsOff: string;
     browserAlertsBlocked: string;
+    prnOnlyNotice: string;
     morning: string;
     afternoon: string;
     night: string;
@@ -110,6 +111,7 @@ const UI_STRINGS: Record<
     browserAlertsOn: "Dose Alerts On",
     browserAlertsOff: "Browser Dose Alerts",
     browserAlertsBlocked: "Enable notifications in browser settings for dose alerts.",
+    prnOnlyNotice: "As-needed medicines only — no fixed daily alarms needed",
     morning: "Morning",
     afternoon: "Afternoon",
     night: "Night",
@@ -159,6 +161,7 @@ const UI_STRINGS: Record<
     browserAlertsOn: "ब्राउज़र अलर्ट चालू",
     browserAlertsOff: "ब्राउज़र अलर्ट चालू करें",
     browserAlertsBlocked: "अलर्ट पाने के लिए ब्राउज़र सेटिंग में नोटिफ़िकेशन अनुमति दें।",
+    prnOnlyNotice: "केवल ज़रूरत पड़ने पर लेने की दवा — दैनिक अलार्म आवश्यक नहीं",
     morning: "सुबह",
     afternoon: "दोपहर",
     night: "रात",
@@ -208,6 +211,7 @@ const UI_STRINGS: Record<
     browserAlertsOn: "బ్రౌజర్ అలర్ట్స్ ఆన్",
     browserAlertsOff: "బ్రౌజర్ అలర్ట్స్ ఆన్ చేయండి",
     browserAlertsBlocked: "డోస్ అలర్ట్స్ కోసం బ్రౌజర్‌లో నోటిఫికేషన్ అనుమతి ఇవ్వండి.",
+    prnOnlyNotice: "అవసరమైనప్పుడు మాత్రమే వాడే మందులు — రోజువారీ అలారం అవసరం లేదు",
     morning: "ఉదయం",
     afternoon: "మధ్యాహ్నం",
     night: "రాత్రి",
@@ -457,15 +461,23 @@ export function PatientCareView({
     setSpeaking(true);
   };
 
-  const rawFollowUpText =
-    latestVisit?.structured.followUpDate || patientCase.nextFollowUp || "";
+  const rawFollowUpText = latestVisit
+    ? latestVisit.structured.followUpDate || patientCase.nextFollowUp || ""
+    : "";
 
-  const nextVisitText =
-    summary?.localizedFollowUp ||
-    (language !== "en" && summary?.followUpNote
-      ? summary.followUpNote
-      : localizeClinicPhrase(rawFollowUpText, language)) ||
-    t.followTimingsBelow;
+  const nextVisitText = latestVisit
+    ? summary?.localizedFollowUp ||
+      (language !== "en" && summary?.followUpNote
+        ? summary.followUpNote
+        : localizeClinicPhrase(rawFollowUpText, language)) ||
+      t.followTimingsBelow
+    : t.followTimingsBelow;
+
+  const hasTimedMedicines = Boolean(
+    summary?.medicineGuide.some(
+      (m) => m.timingSlots.length > 0 || Boolean(m.reminderTimes?.trim())
+    )
+  );
 
   const rawTimingsText =
     latestVisit?.structured.consultTimings || patientCase.availableTimings;
@@ -719,21 +731,27 @@ export function PatientCareView({
             >
               <Phone className="w-4 h-4" /> {t.callClinic}
             </a>
-            <button
-              type="button"
-              onClick={() =>
-                downloadFollowUpIcs({
-                  patientName: patientCase.name,
-                  doctorName: patientCase.doctorName,
-                  clinicName: patientCase.clinicName,
-                  followUpText: rawFollowUpText || nextVisitText,
-                  timings: rawTimingsText,
-                })
-              }
-              className="btn-tactile min-h-12 px-4 rounded-xl bg-white/15 hover:bg-white/25 ring-1 ring-white/20 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            >
-              <CalendarPlus className="w-4 h-4" /> {t.addCalendar}
-            </button>
+            {latestVisit && rawFollowUpText && (
+              <button
+                type="button"
+                onClick={() =>
+                  downloadFollowUpIcs({
+                    patientName: patientCase.name,
+                    doctorName: patientCase.doctorName,
+                    clinicName: patientCase.clinicName,
+                    followUpText: rawFollowUpText,
+                    timings: rawTimingsText,
+                    anchorDate:
+                      latestVisit.sentAt ||
+                      latestVisit.updatedAt ||
+                      latestVisit.createdAt,
+                  })
+                }
+                className="btn-tactile min-h-12 px-4 rounded-xl bg-white/15 hover:bg-white/25 ring-1 ring-white/20 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <CalendarPlus className="w-4 h-4" /> {t.addCalendar}
+              </button>
+            )}
           </div>
         </section>
 
@@ -759,31 +777,37 @@ export function PatientCareView({
                 <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
                   {t.medicineSchedule}
                 </h2>
-                <div className="no-print flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleToggleBrowserAlerts}
-                    aria-pressed={browserAlertsOn}
-                    className={`btn-tactile min-h-10 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 ring-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] ${
-                      browserAlertsOn
-                        ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 ring-emerald-300 dark:ring-emerald-800"
-                        : "bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    <Bell className="w-3.5 h-3.5" />
-                    <span>{browserAlertsOn ? t.browserAlertsOn : t.browserAlertsOff}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSetMedicineReminders}
-                    className="btn-tactile min-h-10 px-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-950 text-[#0041A8] dark:text-blue-300 ring-1 ring-blue-200/80 dark:ring-blue-800/50 text-xs font-bold inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
-                  >
-                    <CalendarPlus className="w-3.5 h-3.5" />
-                    <span>
-                      {remindersSaved ? t.remindersSavedMsg : t.setRemindersBtn}
-                    </span>
-                  </button>
-                </div>
+                {hasTimedMedicines ? (
+                  <div className="no-print flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleToggleBrowserAlerts}
+                      aria-pressed={browserAlertsOn}
+                      className={`btn-tactile min-h-10 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 ring-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] ${
+                        browserAlertsOn
+                          ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 ring-emerald-300 dark:ring-emerald-800"
+                          : "bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      <Bell className="w-3.5 h-3.5" />
+                      <span>{browserAlertsOn ? t.browserAlertsOn : t.browserAlertsOff}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSetMedicineReminders}
+                      className="btn-tactile min-h-10 px-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-950 text-[#0041A8] dark:text-blue-300 ring-1 ring-blue-200/80 dark:ring-blue-800/50 text-xs font-bold inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+                    >
+                      <CalendarPlus className="w-3.5 h-3.5" />
+                      <span>
+                        {remindersSaved ? t.remindersSavedMsg : t.setRemindersBtn}
+                      </span>
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    {t.prnOnlyNotice}
+                  </span>
+                )}
               </div>
               {alertsNotice && (
                 <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
