@@ -45,6 +45,7 @@ export function StructuredReviewPanel({
   open,
   isOrganizing,
   visit,
+  patientAllergies,
   saving,
   onClose,
   onChangeStructured,
@@ -54,6 +55,7 @@ export function StructuredReviewPanel({
   open: boolean;
   isOrganizing: boolean;
   visit: VisitNote | null;
+  patientAllergies?: string;
   saving: boolean;
   onClose: () => void;
   onChangeStructured: (next: StructuredClinicalNote) => void;
@@ -192,6 +194,45 @@ export function StructuredReviewPanel({
           </div>
         ) : visit ? (
           <>
+            {/* Documented Allergies & AI Conflict Alerts */}
+            {(patientAllergies ||
+              (visit.structured.allergyWarnings &&
+                visit.structured.allergyWarnings.length > 0)) && (
+              <section
+                role="alert"
+                aria-label="Allergy safety review"
+                className={`rounded-2xl p-4 space-y-2 border-2 ${
+                  visit.structured.allergyWarnings &&
+                  visit.structured.allergyWarnings.length > 0
+                    ? "bg-red-50/90 dark:bg-red-950/35 border-[#DC2626] text-red-950 dark:text-red-100"
+                    : "bg-amber-50/70 dark:bg-amber-950/25 border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-100"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#DC2626] dark:text-red-400">
+                    <ShieldAlert className="w-4 h-4 shrink-0" />
+                    {visit.structured.allergyWarnings &&
+                    visit.structured.allergyWarnings.length > 0
+                      ? "Allergy Conflict Detected — Review Medicines"
+                      : "Documented Patient Allergies"}
+                  </span>
+                </div>
+                {patientAllergies && (
+                  <p className="text-xs font-semibold">
+                    Chart allergy: {patientAllergies}
+                  </p>
+                )}
+                {visit.structured.allergyWarnings &&
+                  visit.structured.allergyWarnings.length > 0 && (
+                    <ul className="space-y-1 text-xs font-semibold text-[#B91C1C] dark:text-red-200 list-disc pl-4">
+                      {visit.structured.allergyWarnings.map((warn, wi) => (
+                        <li key={wi}>{warn}</li>
+                      ))}
+                    </ul>
+                  )}
+              </section>
+            )}
+
             {/* Chief Complaint */}
             <section
               className={`tile-card rounded-2xl p-4 ${
@@ -520,6 +561,27 @@ export function StructuredReviewPanel({
                     )
                   }
                   className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 p-3 text-base sm:text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+                />
+              </div>
+              <div className="space-y-2">
+                <label
+                  htmlFor="review-tests-completed"
+                  className="block text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400"
+                >
+                  Tests already done / completed (one per line)
+                </label>
+                <textarea
+                  id="review-tests-completed"
+                  rows={2}
+                  value={(visit.structured.testsCompleted || []).join("\n")}
+                  placeholder="e.g. HbA1c 8.4%, Dengue NS1 POSITIVE"
+                  onChange={(e) =>
+                    updateField(
+                      "testsCompleted",
+                      e.target.value.split("\n").filter((l) => l.trim().length > 0)
+                    )
+                  }
+                  className="w-full rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/40 dark:bg-emerald-950/20 p-3 text-base sm:text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                 />
               </div>
               <div className="space-y-2">

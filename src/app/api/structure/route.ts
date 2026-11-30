@@ -8,7 +8,7 @@ import { getCaseById, saveCase } from "@/lib/store";
 import { VisitNote } from "@/lib/types";
 
 export async function POST(req: NextRequest) {
-  if (!isDoctorAuthenticatedRequest(req)) {
+  if (!(await isDoctorAuthenticatedRequest(req))) {
     return unauthorizedDoctorResponse();
   }
   try {
@@ -34,21 +34,33 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { structured, engine } = await structureClinicalDictation(
-      rawDictation,
-      patientCase
-    );
-
     const now = new Date().toISOString();
     const existingIdx = visitId
       ? patientCase.visits.findIndex((v) => v.id === visitId)
       : -1;
+    const existingDraft =
+      existingIdx >= 0 ? patientCase.visits[existingIdx] : undefined;
+
+    const { structured, engine } = await structureClinicalDictation(
+      rawDictation,
+      patientCase,
+      existingDraft
+    );
+
+    const trimmedRaw = rawDictation.trim();
+    const mergedRawDictation =
+      existingDraft &&
+      existingDraft.rawDictation &&
+      !trimmedRaw.includes(existingDraft.rawDictation.slice(0, 32)) &&
+      !existingDraft.rawDictation.includes(trimmedRaw)
+        ? `${existingDraft.rawDictation}\n\n[Additional note]\n${trimmedRaw}`
+        : trimmedRaw;
 
     const visit: VisitNote =
       existingIdx >= 0
         ? {
             ...patientCase.visits[existingIdx],
-            rawDictation: rawDictation.trim(),
+            rawDictation: mergedRawDictation,
             structured,
             aiEngine: engine,
             status: "draft",

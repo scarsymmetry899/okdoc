@@ -100,13 +100,6 @@ export function DoctorLoginGate() {
                   className="w-full min-h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 ps-10 pe-4 text-base sm:text-sm text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                 />
               </div>
-              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                Clinic evaluators: default passcode is{" "}
-                <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[#0052CC] dark:text-blue-300 font-semibold">
-                  okdoc2026
-                </code>{" "}
-                (or <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px]">OKDOC_DOCTOR_PASSCODE</code>).
-              </p>
             </div>
 
             {error && (

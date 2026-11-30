@@ -204,7 +204,7 @@ export function parseFollowUpDate(
     const monthNames =
       "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
     const dmyRegex = new RegExp(
-      `\\b(\\d{1,2})\\s+(${monthNames})(?:[,\\s]+(\\d{4}))?\\b`,
+      `\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${monthNames})(?:[,\\s]+(\\d{4}))?\\b`,
       "i"
     );
     const mdyRegex = new RegExp(
@@ -363,6 +363,21 @@ export function downloadFollowUpIcs(opts: {
   URL.revokeObjectURL(url);
 }
 
+export function parseDurationDays(duration?: string): number {
+  const text = (duration || "").trim().toLowerCase();
+  if (!text) return 7;
+  if (text.includes("sos") || text.includes("needed") || text.includes("जरूरत") || text.includes("అవసర")) {
+    return 3;
+  }
+  const monthMatch = text.match(/\b(\d+)\s*(?:months?|mos?|महीने|महीना|నెలలు|నెల)\b/i);
+  if (monthMatch) return Math.min(90, Math.max(1, Number(monthMatch[1]) * 30));
+  const weekMatch = text.match(/\b(\d+)\s*(?:weeks?|wks?|सप्ताह|हफ्ते|వారాలు|వారం)\b/i);
+  if (weekMatch) return Math.min(90, Math.max(1, Number(weekMatch[1]) * 7));
+  const dayMatch = text.match(/\b(\d+)\s*(?:days?|din|दिन|రోజులు|రోజు)?\b/i);
+  if (dayMatch) return Math.min(90, Math.max(1, Number(dayMatch[1])));
+  return 7;
+}
+
 export function downloadMedicineRemindersIcs(opts: {
   patientName: string;
   doctorName: string;
@@ -370,6 +385,7 @@ export function downloadMedicineRemindersIcs(opts: {
     label: string;
     hour24: number;
     minute: number;
+    durationDays?: number;
     medicines: string[];
   }[];
 }) {
@@ -390,13 +406,14 @@ export function downloadMedicineRemindersIcs(opts: {
         slot.minute + 15 >= 60
           ? String((slot.hour24 + 1) % 24).padStart(2, "0")
           : hh;
+      const count = Math.min(90, Math.max(1, slot.durationDays || 7));
       return [
         "BEGIN:VEVENT",
         `UID:okdoc-med-${Date.now()}-${idx}@okdoc.app`,
         `DTSTAMP:${yyyy}${mm}${dd}T000000Z`,
         `DTSTART:${yyyy}${mm}${dd}T${hh}${min}00`,
         `DTEND:${yyyy}${mm}${dd}T${endHour}${endMin}00`,
-        "RRULE:FREQ=DAILY;COUNT=14",
+        `RRULE:FREQ=DAILY;COUNT=${count}`,
         `SUMMARY:OkDoc ${slot.label} Medicines`,
         `DESCRIPTION:${slot.medicines.join("; ")} (Prescribed by ${opts.doctorName})`,
         "BEGIN:VALARM",

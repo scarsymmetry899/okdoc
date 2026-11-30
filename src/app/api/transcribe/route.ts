@@ -1,10 +1,12 @@
 import { GoogleGenAI } from "@google/genai";
 import { NextRequest, NextResponse } from "next/server";
 import {
+  checkRateLimit,
+  getClientIp,
   isDoctorAuthenticatedRequest,
   unauthorizedDoctorResponse,
 } from "@/lib/auth";
-import { getCaseByShareToken } from "@/lib/store";
+import { getCaseByShareToken, isDemoSeedCaseId } from "@/lib/store";
 
 const CLINICAL_DICTIONARY = [
   "OkDoc",
@@ -46,14 +48,44 @@ export async function POST(req: NextRequest) {
       shareToken?: string;
     };
 
-    const isDoctor = isDoctorAuthenticatedRequest(req);
-    const hasValidPatientToken =
-      typeof shareToken === "string" &&
-      shareToken.trim().length > 0 &&
-      Boolean(await getCaseByShareToken(shareToken.trim()));
+    const isDoctor = await isDoctorAuthenticatedRequest(req);
+    const matchedCase =
+      typeof shareToken === "string" && shareToken.trim().length > 0
+        ? await getCaseByShareToken(shareToken.trim())
+        : null;
 
-    if (!isDoctor && !hasValidPatientToken) {
+    if (!isDoctor && !matchedCase) {
       return unauthorizedDoctorResponse();
+    }
+
+    if (!isDoctor && matchedCase) {
+      if (isDemoSeedCaseId(matchedCase.id)) {
+        return NextResponse.json(
+          {
+            error:
+              "Voice transcription on public demo patient links requires clinician sign-in. Type your message directly below.",
+          },
+          { status: 403 }
+        );
+      }
+
+      const ip = getClientIp(req);
+      const tokenQuota = await checkRateLimit(
+        `patient-transcribe-token:${matchedCase.id}`,
+        5,
+        24 * 60 * 60 * 1000
+      );
+      const ipQuota = await checkRateLimit(
+        `patient-transcribe-ip:${ip}`,
+        12,
+        60 * 60 * 1000
+      );
+      if (!tokenQuota.allowed || !ipQuota.allowed) {
+        return NextResponse.json(
+          { error: "Daily voice AI transcription limit reached for this care link." },
+          { status: 429 }
+        );
+      }
     }
 
     if (!audioBase64) {

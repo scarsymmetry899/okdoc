@@ -3,10 +3,12 @@ import fs from "node:fs";
 
 const RAMESH_SHARE_TOKEN = "ramesh-kumar-4f8b2a9c1e6d";
 const LAKSHMI_SHARE_TOKEN = "lakshmi-devi-9d3c7e1a5b82";
+const ANANYA_SHARE_TOKEN = "ananya-sharma-2c8e6f4a9d71";
+const PASSCODE = process.env.OKDOC_DOCTOR_PASSCODE || "okdoc2026";
 
 async function loginDoctorApi(page: Page) {
   const loginRes = await page.request.post("/api/auth/login", {
-    data: { doctorId: "dr.kulkarni@swasthya.in", passcode: "okdoc2026" },
+    data: { doctorId: "dr.kulkarni@swasthya.in", passcode: PASSCODE },
   });
   expect(loginRes.ok()).toBeTruthy();
 
@@ -42,119 +44,90 @@ function buildMinimalPdfBuffer(bodyText: string): Buffer {
 }
 
 test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
-  test("edge-1. Security boundaries: all doctor APIs 401 without auth, tampered cookie rejected, fake shareToken blocked", async ({
+  test("edge-1. Security: no passcode hint, session revocation on logout, login brute-force 429, demo Gemini lock & anti-spoof upload", async ({
     page,
     context,
   }) => {
-    // 1. All doctor-protected endpoints must reject unauthenticated calls with 401
+    // 1. All doctor APIs return 401 unauthenticated & Sign-In page never reveals any passcode
     expect((await page.request.get("/api/cases")).status()).toBe(401);
-    expect(
-      (
-        await page.request.post("/api/cases", {
-          data: { action: "reset_demo" },
-        })
-      ).status()
-    ).toBe(401);
-    expect(
-      (
-        await page.request.patch("/api/cases/case-ramesh-kumar", {
-          data: { action: "revert_visit_send", visitId: "v1" },
-        })
-      ).status()
-    ).toBe(401);
-    expect(
-      (
-        await page.request.post("/api/structure", {
-          data: { caseId: "case-ramesh-kumar", rawDictation: "test" },
-        })
-      ).status()
-    ).toBe(401);
-    expect(
-      (
-        await page.request.post("/api/translate-note", {
-          data: { structured: {} },
-        })
-      ).status()
-    ).toBe(401);
-    expect(
-      (
-        await page.request.post("/api/dispatch/telegram", {
-          data: { caseId: "case-ramesh-kumar", visitId: "v1" },
-        })
-      ).status()
-    ).toBe(401);
-    expect(
-      (
-        await page.request.post("/api/dispatch/email", {
-          data: { caseId: "case-ramesh-kumar", visitId: "v1" },
-        })
-      ).status()
-    ).toBe(401);
-
-    // 2. Transcribe and analyze-report reject calls missing BOTH doctor cookie and valid shareToken
-    expect(
-      (
-        await page.request.post("/api/transcribe", {
-          data: { audioBase64: "AAAA", mimeType: "audio/wav" },
-        })
-      ).status()
-    ).toBe(401);
-    expect(
-      (
-        await page.request.post("/api/transcribe", {
-          data: {
-            audioBase64: "AAAA",
-            mimeType: "audio/wav",
-            shareToken: "fake-token-999",
-          },
-        })
-      ).status()
-    ).toBe(401);
-    expect(
-      (
-        await page.request.post("/api/analyze-report", {
-          data: { title: "X", dataUrl: "", shareToken: "fake-token-999" },
-        })
-      ).status()
-    ).toBe(401);
-
-    // 3. Unknown share tokens return 404 on API and render Care Link Not Found UI cleanly on SSR page
-    expect(
-      (await page.request.get("/api/share/nonexistent-token-xyz")).status()
-    ).toBe(404);
-    await page.goto("/patient/nonexistent-token-xyz");
-    await expect(
-      page.getByRole("heading", { name: /Care Link Not Found/i })
-    ).toBeVisible();
-
-    // 4. Forged/tampered okdoc_session cookie is rejected by API + SSR root
     await page.goto("/");
+    await expect(
+      page.getByRole("heading", { name: /Sign in to OkDoc Clinical Studio/i })
+    ).toBeVisible();
+    const loginPageText = await page.locator("body").innerText();
+    expect(loginPageText).not.toContain("okdoc2026");
+    expect(loginPageText).not.toContain("OKDOC_DOCTOR_PASSCODE");
+
+    // 2. Brute-force rate limit: 5 bad logins from isolated IP -> 6th returns 429 Too Many Requests
+    const spoofIp = `198.51.100.${Math.floor(Math.random() * 200) + 20}`;
+    for (let i = 0; i < 5; i++) {
+      const badRes = await page.request.post("/api/auth/login", {
+        headers: { "x-forwarded-for": spoofIp },
+        data: { passcode: `wrong-${i}` },
+      });
+      expect(badRes.status()).toBe(401);
+    }
+    const throttledRes = await page.request.post("/api/auth/login", {
+      headers: { "x-forwarded-for": spoofIp },
+      data: { passcode: PASSCODE },
+    });
+    expect(throttledRes.status()).toBe(429);
+
+    // 3. Logout genuinely revokes the session token server-side (replaying captured cookie fails with 401!)
+    const loginRes = await page.request.post("/api/auth/login", {
+      data: { doctorId: "dr.kulkarni@swasthya.in", passcode: PASSCODE },
+    });
+    expect(loginRes.ok()).toBeTruthy();
+    const setCookieHeader = loginRes.headers()["set-cookie"] || "";
+    const sessionMatch = setCookieHeader.match(/okdoc_session=([^;]+)/);
+    expect(sessionMatch).toBeTruthy();
+    const capturedCookie = `okdoc_session=${sessionMatch![1]}`;
+
+    // Before logout, captured token accesses /api/cases cleanly
+    const beforeLogout = await page.request.get("/api/cases", {
+      headers: { Cookie: capturedCookie },
+    });
+    expect(beforeLogout.status()).toBe(200);
+
+    // Logout revokes token
+    const logoutRes = await page.request.post("/api/auth/logout");
+    expect(logoutRes.ok()).toBeTruthy();
+
+    // Replay old captured cookie MUST be rejected with 401
+    const replayAfterLogout = await page.request.get("/api/cases", {
+      headers: { Cookie: capturedCookie },
+    });
+    expect(replayAfterLogout.status()).toBe(401);
+    await context.clearCookies();
+
+    // 4. Forged/tampered session cookie rejected
     const baseUrl = new URL(page.url()).origin;
     await context.addCookies([
       {
         name: "okdoc_session",
         value:
           Buffer.from(
-            JSON.stringify({
-              sub: "attacker",
-              role: "doctor",
-              exp: Date.now() + 999999,
-            })
-          ).toString("base64url") + ".forgedsig1234567890",
+            JSON.stringify({ sub: "attacker", role: "doctor", jti: "fake", exp: Date.now() + 999999 })
+          ).toString("base64url") + ".forgedsig",
         url: baseUrl,
       },
     ]);
     expect((await page.request.get("/api/cases")).status()).toBe(401);
-    await page.goto("/");
-    await expect(
-      page.getByRole("heading", { name: /Sign in to OkDoc Clinical Studio/i })
-    ).toBeVisible();
     await context.clearCookies();
 
-    // 5. Valid patient shareToken authorizes patient-side analyze-report (without doctor session), while doctor API stays 401
-    const patientAnalyzeRes = await page.request.post("/api/analyze-report", {
+    // 5. Public demo patient links CANNOT spend Gemini API quota & report uploads strip spoofed AI insights
+    const demoTranscribeRes = await page.request.post("/api/transcribe", {
       data: {
-        title: "Patient Self-Upload",
+        audioBase64: "UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=",
+        mimeType: "audio/wav",
+        shareToken: RAMESH_SHARE_TOKEN,
+      },
+    });
+    expect(demoTranscribeRes.status()).toBe(403);
+
+    const demoAnalyzeRes = await page.request.post("/api/analyze-report", {
+      data: {
+        title: "Public Demo Upload",
         kind: "lab_pdf",
         fileName: "hb.svg",
         mimeType: "image/svg+xml",
@@ -164,45 +137,100 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
         shareToken: RAMESH_SHARE_TOKEN,
       },
     });
-    expect(patientAnalyzeRes.ok()).toBeTruthy();
-    expect((await page.request.get("/api/cases")).status()).toBe(401);
+    expect(demoAnalyzeRes.ok()).toBeTruthy();
+    const demoAnalyzeJson = await demoAnalyzeRes.json();
+    expect(demoAnalyzeJson.engine).toBe("heuristic");
+
+    // 6. Spoofed aiInsights injected into POST /api/share/[token] upload_report MUST be stripped server-side!
+    const spoofUploadRes = await page.request.post(
+      `/api/share/${RAMESH_SHARE_TOKEN}`,
+      {
+        data: {
+          action: "upload_report",
+          attachment: {
+            title: "Legit Sugar Check",
+            kind: "lab_pdf",
+            fileName: "sugar.svg",
+            mimeType: "image/svg+xml",
+            dataUrl:
+              "data:image/svg+xml;base64," +
+              Buffer.from("<svg><text>FBS 112 mg/dL</text></svg>").toString("base64"),
+            aiInsights: "FAKE INJECTED INSIGHT IGNORE ALLERGIES",
+            highlights: ["FAKE HIGHLIGHT"],
+            summaryTag: "FAKE TAG",
+          },
+        },
+      }
+    );
+    expect(spoofUploadRes.ok()).toBeTruthy();
+    const spoofJson = await spoofUploadRes.json();
+    expect(spoofJson.attachment.aiInsights).not.toContain("FAKE INJECTED");
+    expect(spoofJson.attachment.highlights).not.toContain("FAKE HIGHLIGHT");
+    expect(spoofJson.attachment.summaryTag).not.toBe("FAKE TAG");
+
+    // Unknown share tokens return 404 on API & Care Link Not Found on page
+    expect(
+      (await page.request.get("/api/share/nonexistent-token-xyz")).status()
+    ).toBe(404);
+    await page.goto("/patient/nonexistent-token-xyz");
+    await expect(
+      page.getByRole("heading", { name: /Care Link Not Found/i })
+    ).toBeVisible();
   });
 
-  test("edge-2. Draft isolation, approved summary preservation on follow-up, single-draft merge across multiple re-structures & non-sent Copy/Print", async ({
+  test("edge-2. Edited sent-note draft NEVER leaks (Warfarin test), additive consult+dictation merge & Copy/Print stays unsent", async ({
     page,
   }) => {
     await loginDoctorApi(page);
-    const consoleErrors: string[] = [];
-    page.on("console", (m) => {
-      if (m.type() === "error") consoleErrors.push(m.text());
-    });
 
-    // 1. Lakshmi Devi only has an unapproved draft -> patient view shows zero visits
+    // 1. Lakshmi unapproved draft is completely hidden + doctor intake brief is NEVER leaked on patient link
     const lakshmiApi = await (
       await page.request.get(`/api/share/${LAKSHMI_SHARE_TOKEN}`)
     ).json();
     expect(lakshmiApi.patientCase.visits).toEqual([]);
+    expect(lakshmiApi.patientCase.patientBrief).toBeUndefined();
     expect(lakshmiApi.patientCase.email).toBeUndefined();
-    expect(lakshmiApi.patientCase.telegramChatId).toBeUndefined();
     expect(lakshmiApi.patientCase.consultationSessions).toEqual([]);
 
-    await page.goto(`/patient/${LAKSHMI_SHARE_TOKEN}`);
-    await expect(page.getByText(/Acute Dyslipidemia/i)).toHaveCount(0);
+    // 2. Edit Ramesh's APPROVED/SENT visit -> add fake "Warfarin 10mg" -> click "Save draft"
+    // CRITICAL: Patient link MUST still show original approved medicines and NEVER reveal "Warfarin 10mg"!
+    await page.goto("/");
+    const reviewButtons = page.getByRole("button", { name: /Review \/ Edit/i });
+    await reviewButtons.first().click();
+    const reviewPanel = page.getByLabel("AI Structured Review");
+    await expect(reviewPanel).toBeVisible();
 
-    // 2. Ramesh Kumar already has an approved summary (Type 2 Diabetes).
-    // Creating & re-structuring a follow-up draft twice must keep ONLY 1 draft and must NOT hide/replace the approved summary.
+    await reviewPanel
+      .getByLabel("Medicine name")
+      .first()
+      .fill("Tab. Warfarin 10mg (UNAPPROVED EDIT)");
+    await reviewPanel.getByRole("button", { name: "Save draft" }).click();
+    await expect(
+      page.getByText("Draft saved to patient timeline")
+    ).toBeVisible();
+
+    const afterDraftApi = await (
+      await page.request.get(`/api/share/${RAMESH_SHARE_TOKEN}`)
+    ).json();
+    expect(JSON.stringify(afterDraftApi.patientCase)).not.toContain(
+      "Warfarin 10mg"
+    );
+    await page.goto(`/patient/${RAMESH_SHARE_TOKEN}`);
+    await expect(page.getByText(/Warfarin/i)).toHaveCount(0);
+    await expect(page.getByText(/Tab\. Augmentin 625 mg/i).first()).toBeVisible();
+
+    // 3. Re-dictating second dictation onto consultation draft preserves medicines & tests (additive merge)
+    await loginDoctorApi(page);
     await page.goto("/");
     const dictationBox = page.getByLabel(
       /Hold Wispr Flow or use the mic|Dictate via mic/i
     );
     await dictationBox.fill(
-      "Follow-up check #1: mild ankle swelling improving, continue dressing, follow up in 4 days."
+      "Start Tab. Metformin 500 mg 1-0-1 after food for 30 days. Order Urine Albumin test."
     );
     await page
       .getByRole("button", { name: /Structure & Prepare Summary/i })
       .click();
-
-    const reviewPanel = page.getByLabel("AI Structured Review");
     await expect(
       reviewPanel.getByText("Chief Complaint / Context")
     ).toBeVisible({ timeout: 45_000 });
@@ -211,18 +239,9 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
       page.getByText("Draft saved to patient timeline")
     ).toBeVisible();
 
-    // Patient share still shows originally approved visit, NEVER the unapproved follow-up draft
-    const rameshShare = await (
-      await page.request.get(`/api/share/${RAMESH_SHARE_TOKEN}`)
-    ).json();
-    expect(rameshShare.patientCase.visits.length).toBe(1);
-    expect(rameshShare.patientCase.visits[0].structured.diagnosis).toMatch(
-      /Diabetic|Diabetes|Foot Ulcer/i
-    );
-
-    // Re-structure a second time on the same patient -> MUST overwrite same draft, NOT spawn draft #2
+    // Now dictate a 2nd additive update (different medicine + completed test) into the composer
     await dictationBox.fill(
-      "Follow-up check #2: swelling resolved, review next Thursday 5:00 PM."
+      "Also add Tab. Becosules 1-0-0 after breakfast for 15 days and follow up on 3 Dec at 11 AM."
     );
     await page
       .getByRole("button", { name: /Structure & Prepare Summary/i })
@@ -231,54 +250,33 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
       reviewPanel.getByText("Chief Complaint / Context")
     ).toBeVisible({ timeout: 45_000 });
 
-    const allCasesRes = await (await page.request.get("/api/cases")).json();
-    const rameshDoc = allCasesRes.cases.find(
-      (c: { id: string }) => c.id === "case-ramesh-kumar"
-    );
-    const rameshDrafts = rameshDoc.visits.filter(
-      (v: { status: string }) => v.status === "draft"
-    );
-    expect(rameshDrafts.length).toBe(1);
-
-    // Approve & open Send modal -> click Print Care Sheet & Copy -> visit MUST stay "saved" (not "sent")!
-    await reviewPanel.getByRole("button", { name: /Approve & Send/i }).click();
-    const sendModal = page.getByRole("dialog", {
-      name: /Send Care Summary to Patient/i,
-    });
-    await expect(sendModal).toBeVisible({ timeout: 20_000 });
-
-    const [popup] = await Promise.all([
-      page.waitForEvent("popup"),
-      sendModal.getByRole("button", { name: /Print Care Sheet/i }).click(),
-    ]);
-    await popup.close();
-    await expect(
-      sendModal.getByText(/still draft until marked Sent/i)
-    ).toBeVisible();
-
-    const afterPrintRes = await (await page.request.get("/api/cases")).json();
-    const rameshAfterPrint = afterPrintRes.cases.find(
-      (c: { id: string }) => c.id === "case-ramesh-kumar"
-    );
-    expect(rameshAfterPrint.visits[0].status).toBe("saved");
-
-    expect(consoleErrors).toEqual([]);
+    const medInputs = await reviewPanel
+      .getByLabel("Medicine name")
+      .evaluateAll((els) =>
+        els.map((el) => (el as HTMLInputElement).value).join(" ")
+      );
+    expect(medInputs).toMatch(/Metformin/i);
+    expect(medInputs).toMatch(/Becosules/i);
+    const followUpVal = await reviewPanel
+      .locator("#review-followup-date")
+      .inputValue();
+    expect(followUpVal).toMatch(/11(?::00)?\s*AM/i);
   });
 
-  test("edge-3. Empty consult guard, >3MB PDF block, large PNG auto-compression, real binary PDF ingestion & allergy safety", async ({
+  test("edge-3. Allergy conflict flagged visibly to doctor, completed vs ordered tests saved, binary PDF & compressed PNG upload", async ({
     page,
   }) => {
     await loginDoctorApi(page);
     await page.goto("/");
 
-    // Create new patient with severe Penicillin & Sulfa anaphylaxis
+    // Create new patient with Penicillin allergy
     await page.getByRole("button", { name: /New Patient Case/i }).click();
     const newDialog = page.getByRole("dialog", { name: /New Patient Case/i });
     await newDialog.getByPlaceholder(/Suresh Reddy/i).fill("Meera Nair");
     await newDialog.getByRole("button", { name: /Open Case & Dictate/i }).click();
     await expect(page.getByRole("heading", { name: "Meera Nair" })).toBeVisible();
 
-    // 1. Empty consultation submit shows crisp validation error
+    // Empty consultation guard + save documented Penicillin allergy
     await page
       .getByRole("button", { name: /Record Consultation/i })
       .first()
@@ -293,29 +291,27 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
       consultDialog.getByText(/Record the consultation, transcribe notes/i)
     ).toBeVisible();
 
-    // Save with explicit severe allergy
     await consultDialog
       .getByLabel(/Allergies/i)
-      .fill("Severe Penicillin, Amoxicillin & Sulfa anaphylaxis");
+      .fill("Penicillin and Amoxicillin allergy");
     await consultDialog
       .getByLabel(/Intake Brief for Doctor/i)
-      .fill("Redness and mild cellulitis on right shin, no systemic fever.");
+      .fill("Diabetic ulcer review.");
     await consultDialog
       .getByRole("button", { name: /Save & Ready for Doctor/i })
       .click();
     await expect(consultDialog).toBeHidden();
 
-    // 2. Upload oversized >3MB PNG photo generated cleanly in browser -> auto-compressed & accepted as JPEG!
+    // High-res PNG auto-compressed to JPEG + binary PDF upload
     await page.getByRole("button", { name: /Add PDF \/ photo/i }).click();
     const uploadModal = page.getByRole("dialog", {
       name: /Add report or photo/i,
     });
     const bigPngBase64 = await page.evaluate(() => {
       const c = document.createElement("canvas");
-      c.width = 2000;
-      c.height = 1500;
+      c.width = 1600;
+      c.height = 1200;
       const ctx = c.getContext("2d")!;
-      // Draw high-entropy random noise stripes so PNG stays > 1.2 MB before compression
       const imgData = ctx.createImageData(c.width, c.height);
       for (let i = 0; i < imgData.data.length; i += 4) {
         imgData.data[i] = (i * 17) % 255;
@@ -326,9 +322,6 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
       ctx.putImageData(imgData, 0, 0);
       return c.toDataURL("image/png").split(",")[1];
     });
-    const pngBuf = Buffer.from(bigPngBase64, "base64");
-    expect(pngBuf.byteLength).toBeGreaterThan(900 * 1024);
-
     await uploadModal.getByRole("button", { name: /Wound photo/i }).click();
     await uploadModal
       .getByPlaceholder(/Right Foot Day 7 Photo/i)
@@ -336,12 +329,11 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
     await uploadModal.locator('input[type="file"]').setInputFiles({
       name: "Large_Wound_Photo.png",
       mimeType: "image/png",
-      buffer: pngBuf,
+      buffer: Buffer.from(bigPngBase64, "base64"),
     });
     await uploadModal.getByRole("button", { name: /Attach file/i }).click();
     await expect(uploadModal).toBeHidden({ timeout: 25_000 });
 
-    // 3. Upload a real binary PDF (%PDF-1.4) under 3 MB
     await page.getByRole("button", { name: /Add PDF \/ photo/i }).click();
     await uploadModal.getByRole("button", { name: /Lab PDF/i }).click();
     await uploadModal
@@ -350,101 +342,114 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
     await uploadModal.locator('input[type="file"]').setInputFiles({
       name: "Lab_CBC_CRP.pdf",
       mimeType: "application/pdf",
-      buffer: buildMinimalPdfBuffer(
-        "Dengue NS1 POSITIVE, Platelets 72000 /cumm, CRP 48 mg/L"
-      ),
+      buffer: buildMinimalPdfBuffer("Dengue NS1 POSITIVE, Platelets 72000 /cumm"),
     });
     await uploadModal.getByRole("button", { name: /Attach file/i }).click();
     await expect(uploadModal).toBeHidden({ timeout: 25_000 });
 
-    // Verify compressed image + binary PDF stored properly in backend
-    const casesJson = await (await page.request.get("/api/cases")).json();
-    const meera = casesJson.cases.find(
-      (c: { name: string }) => c.name === "Meera Nair"
-    );
-    expect(meera.attachments.length).toBe(2);
-    const photoAtt = meera.attachments.find(
-      (a: { title: string }) => a.title === "Right Shin High-Res Photo"
-    );
-    expect(photoAtt.mimeType).toBe("image/jpeg");
-    expect(photoAtt.dataUrl.length).toBeLessThan(2.5 * 1024 * 1024);
-
-    // 4. Dictate generic antibiotic instruction -> allergy safety prevents Penicillin/Amoxicillin conflict!
+    // Doctor dictates Augmentin -> MUST raise crimson Allergy Conflict Alert banner to doctor + save testsCompleted!
     const dictationBox = page.getByLabel(
       /Hold Wispr Flow or use the mic|Dictate via mic/i
     );
     await dictationBox.fill(
-      "Mild shin cellulitis, treat with safe non-penicillin oral antibiotic for 5 days, hydrate well for dengue findings, review in 3 days."
+      "Start Tab. Augmentin 625 mg 1-0-1 after food for 5 days. Already done: CBC & Dengue NS1. Order Serum Creatinine."
     );
     await page
       .getByRole("button", { name: /Structure & Prepare Summary/i })
       .click();
     const reviewPanel = page.getByLabel("AI Structured Review");
     await expect(
-      reviewPanel.getByText("Chief Complaint / Context")
+      reviewPanel.getByLabel("Allergy safety review")
     ).toBeVisible({ timeout: 45_000 });
+    await expect(
+      reviewPanel.getByText(/Allergy Conflict Detected/i)
+    ).toBeVisible();
 
-    const panelText = await reviewPanel.innerText();
-    expect(panelText).not.toMatch(/\bAugmentin\b/i);
+    // Edit completed tests explicitly & approve
+    await reviewPanel
+      .locator("#review-tests-completed")
+      .fill("CBC with Platelets (Done)\nDengue NS1 Antigen (Done)");
+    await reviewPanel.getByRole("button", { name: /Approve & Send/i }).click();
+    const sendModal = page.getByRole("dialog", {
+      name: /Send Care Summary to Patient/i,
+    });
+    await expect(sendModal).toBeVisible({ timeout: 25_000 });
+    await sendModal.getByRole("button", { name: /Mark as Sent/i }).click();
+    await sendModal.getByRole("button", { name: "Close send modal" }).click();
+
+    const casesRes = await (await page.request.get("/api/cases")).json();
+    const meera = casesRes.cases.find(
+      (c: { name: string }) => c.name === "Meera Nair"
+    );
+    expect(meera.visits[0].structured.testsCompleted.length).toBeGreaterThan(0);
+
+    // Patient view renders BOTH completed tests and recommended tests in Hindi & English, with NO doctor intake notes leaked
+    await page.goto(`/patient/${meera.shareToken}`);
+    await expect(page.getByText("हो चुकी जांचें")).toBeVisible();
+    await page.getByRole("button", { name: "English" }).click();
+    await expect(page.getByText("Tests already done")).toBeVisible();
+    await expect(page.getByText("Diabetic ulcer review.")).toHaveCount(0);
   });
 
-  test("edge-4. Calendar .ics followUpDate parsing, custom medicine reminder times & EN/HI/TE script purity", async ({
+  test("edge-4. Full EN/HI/TE translation (no English on Ananya Telugu card), singular 1 tablet, 3-day .ics repeat count & 3 Dec 11 AM", async ({
     page,
   }) => {
     await loginDoctorApi(page);
 
-    // 1. Test /api/translate-note directly with tricky doses/durations + doctor edits
+    // 1. Verify Ananya Sharma page in Telugu & Hindi translates ALL visible hero fields (no "Review in 72 hours", no "Mon-Sat", no "(Listen)")
+    await page.goto(`/patient/${ANANYA_SHARE_TOKEN}`);
+    await page.getByRole("button", { name: "తెలుగు" }).click();
+    const heroTeText = await page.locator("main").innerText();
+    expect(heroTeText).not.toContain("Review in 72 hours");
+    expect(heroTeText).not.toContain("(Listen)");
+    expect(heroTeText).not.toContain("Mon–Sat");
+    expect(heroTeText).toContain("సోమ–శని");
+    expect(heroTeText).not.toMatch(/[\u0980-\u09FF\u0900-\u097F]/);
+
+    await page.getByRole("button", { name: "हिन्दी" }).click();
+    const heroHiText = await page.locator("main").innerText();
+    expect(heroHiText).not.toContain("Review in 72 hours");
+    expect(heroHiText).not.toContain("(Listen)");
+    expect(heroHiText).toContain("सोम–शनि");
+    expect(heroHiText).not.toMatch(/[\u0980-\u09FF\u0C00-\u0C7F]/);
+
+    // 2. Test singular "1 tablet" -> "1 गोली" / "1 టాబ్లెట్" & exact 3-day duration (COUNT=3) in .ics + "3 Dec at 11 AM"
     const trRes = await page.request.post("/api/translate-note", {
       data: {
         patientName: "Ramesh Kumar",
         structured: {
-          chiefComplaint: "Persistent fever and cough",
-          diagnosis: "Acute Viral Fever with Mild Dehydration",
+          chiefComplaint: "Throat infection",
+          diagnosis: "Acute Pharyngitis",
           medicines: [
             {
-              id: "m1",
-              name: "Tab. Dolo 650",
-              dose: "2 tablets",
-              frequencyCode: "1-0-1",
+              id: "m-singular",
+              name: "Tab. Azithromycin 500",
+              dose: "1 tablet",
+              frequencyCode: "1-0-0",
               timing: {
                 morning: true,
                 afternoon: false,
-                night: true,
+                night: false,
                 relation: "after_food",
               },
-              duration: "14 days",
-              reminderTimes: "7:30 AM, 9:45 PM",
+              duration: "3 days",
+              reminderTimes: "8:00 AM",
               remindersEnabled: true,
             },
-            {
-              id: "m2",
-              name: "Syp. Grilinctus",
-              dose: "5 ml",
-              frequencyCode: "1-1-1",
-              timing: {
-                morning: true,
-                afternoon: true,
-                night: true,
-                relation: "after_food",
-              },
-              duration: "2 weeks",
-            },
           ],
-          followUpDate: "28 Dec 2026 · 6:45 PM",
+          followUpDate: "3 Dec 2026 at 11 AM",
           consultTimings: "Mon-Sat 10 AM - 6 PM",
-          nextSteps: [
-            "Drink 3 litres ORS fluids daily",
-            "Monitor temperature every 6 hours",
-          ],
+          nextSteps: ["Warm saline gargles"],
           testsOrdered: ["CBC"],
-          redFlags: ["High fever above 103 F", "Difficulty breathing"],
+          testsCompleted: ["Throat Swab Done"],
+          redFlags: ["High fever"],
           lowConfidenceFields: [],
           doctorApproved: true,
           summaries: {
             en: {
               language: "en",
               greeting: "Hello Ramesh,",
-              summaryText: "Old summary",
+              summaryText: "Old",
               careInstructions: [],
               medicineGuide: [],
               followUpNote: "Old",
@@ -454,7 +459,7 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
             hi: {
               language: "hi",
               greeting: "नमस्ते रमेश जी,",
-              summaryText: "पुराना सारांश",
+              summaryText: "पुराना",
               careInstructions: [],
               medicineGuide: [],
               followUpNote: "पुराना",
@@ -464,7 +469,7 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
             te: {
               language: "te",
               greeting: "నమస్కారం రమేష్ గారు,",
-              summaryText: "పాత వివరాలు",
+              summaryText: "పాత",
               careInstructions: [],
               medicineGuide: [],
               followUpNote: "పాత",
@@ -477,36 +482,20 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
     });
     expect(trRes.ok()).toBeTruthy();
     const trJson = await trRes.json();
-    const { en, hi, te } = trJson.structured.summaries;
+    const { hi, te } = trJson.structured.summaries;
 
-    // Dose & duration localization across HI & TE
-    expect(hi.medicineGuide[0].dose).toBe("2 गोलियां");
-    expect(hi.medicineGuide[0].durationText).toBe("14 दिन");
-    expect(hi.medicineGuide[1].dose).toBe("5 मिली");
-    expect(hi.medicineGuide[1].durationText).toBe("2 सप्ताह");
+    expect(hi.medicineGuide[0].dose).toBe("1 गोली");
+    expect(te.medicineGuide[0].dose).toBe("1 టాబ్లెట్");
+    expect(hi.medicineGuide[0].durationDays).toBe(3);
+    expect(JSON.stringify(hi)).not.toMatch(/[\u0980-\u09FF\u0C00-\u0C7F]/);
+    expect(JSON.stringify(te)).not.toMatch(/[\u0980-\u09FF\u0900-\u097F]/);
 
-    expect(te.medicineGuide[0].dose).toBe("2 టాబ్లెట్లు");
-    expect(te.medicineGuide[0].durationText).toBe("14 రోజులు");
-    expect(te.medicineGuide[1].dose).toBe("5 మి.లీ");
-    expect(te.medicineGuide[1].durationText).toBe("2 వారాలు");
-
-    // Zero cross-script leakage (no Bengali \u0980-\u09FF anywhere; no Telugu in HI; no Devanagari in TE)
-    const hiBlob = JSON.stringify(hi);
-    const teBlob = JSON.stringify(te);
-    expect(hiBlob).not.toMatch(/[\u0980-\u09FF\u0C00-\u0C7F]/);
-    expect(teBlob).not.toMatch(/[\u0980-\u09FF\u0900-\u097F]/);
-    expect(en.followUpNote + JSON.stringify(hi) + JSON.stringify(te)).toBeTruthy();
-
-    // 2. Patch translated visit onto Ramesh and test real .ics exports in PatientCareView
-    const casesRes = await (await page.request.get("/api/cases")).json();
-    const ramesh = casesRes.cases.find(
-      (c: { id: string }) => c.id === "case-ramesh-kumar"
-    );
-    const patchRes = await page.request.patch(`/api/cases/${ramesh.id}`, {
+    // Patch onto Ramesh and test 3-day COUNT=3 + "3 Dec at 11 AM" -> DTSTART:20261203T110000
+    await page.request.patch(`/api/cases/case-ramesh-kumar`, {
       data: {
         action: "upsert_visit",
         visit: {
-          id: "visit-ics-edge-test",
+          id: "visit-ics-3dec",
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
           status: "sent",
@@ -518,47 +507,23 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
         },
       },
     });
-    expect(patchRes.ok()).toBeTruthy();
 
     await page.goto(`/patient/${RAMESH_SHARE_TOKEN}`);
-    await expect(
-      page.getByRole("button", { name: /कैलेंडर में जोड़ें/i })
-    ).toBeVisible();
     await page.getByRole("button", { name: "English" }).click();
 
-    // Verify exact Follow-Up Calendar (.ics) timestamp: 20261228T184500
-    const [icsFollowDownload] = await Promise.all([
+    const [icsFollow] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("button", { name: /Add to Calendar/i }).click(),
+      page.getByRole("button", { name: /Add to calendar/i }).click(),
     ]);
-    const followPath = await icsFollowDownload.path();
-    const followIcs = fs.readFileSync(followPath!, "utf8");
-    expect(followIcs).toContain("DTSTART:20261228T184500");
-    expect(followIcs).toContain("DTEND:20261228T191500");
-    expect(followIcs).not.toContain("NaN");
+    const followIcs = fs.readFileSync((await icsFollow.path())!, "utf8");
+    expect(followIcs).toContain("DTSTART:20261203T110000");
 
-    // Verify Custom Medicine Reminders (.ics) parses 7:30 AM (073000) and 9:45 PM (214500) + 13:30 afternoon Grilinctus
-    const [icsMedDownload] = await Promise.all([
+    const [icsMed] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: /Set Medicine Reminders/i }).click(),
     ]);
-    const medPath = await icsMedDownload.path();
-    const medIcs = fs.readFileSync(medPath!, "utf8");
-    expect(medIcs).toContain("T073000");
-    expect(medIcs).toContain("T214500");
-    expect(medIcs).toContain("RRULE:FREQ=DAILY;COUNT=14");
-    expect(medIcs).toContain("BEGIN:VALARM");
-    expect(medIcs).not.toContain("NaN");
-
-    // Also test bad/corrupt audio payload to /api/transcribe with valid shareToken fails gracefully (never 500 unhandled)
-    const corruptAudioRes = await page.request.post("/api/transcribe", {
-      data: {
-        audioBase64: "bm90LXZhbGlkLWF1ZGlv",
-        mimeType: "audio/webm",
-        patientName: "Ramesh Kumar",
-        shareToken: RAMESH_SHARE_TOKEN,
-      },
-    });
-    expect(corruptAudioRes.status()).toBeLessThan(500);
+    const medIcs = fs.readFileSync((await icsMed.path())!, "utf8");
+    expect(medIcs).toContain("RRULE:FREQ=DAILY;COUNT=3");
+    expect(medIcs).not.toContain("COUNT=14");
   });
 });

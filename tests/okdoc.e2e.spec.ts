@@ -2,10 +2,11 @@ import { expect, Page, test } from "@playwright/test";
 
 const RAMESH_SHARE_TOKEN = "ramesh-kumar-4f8b2a9c1e6d";
 const LAKSHMI_SHARE_TOKEN = "lakshmi-devi-9d3c7e1a5b82";
+const PASSCODE = process.env.OKDOC_DOCTOR_PASSCODE || "okdoc2026";
 
 async function authenticateAndReset(page: Page) {
   const loginRes = await page.request.post("/api/auth/login", {
-    data: { doctorId: "dr.meera", passcode: "okdoc2026" },
+    data: { doctorId: "dr.meera", passcode: PASSCODE },
   });
   expect(loginRes.ok()).toBeTruthy();
 
@@ -38,7 +39,7 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     await expect(page.getByText(/Incorrect clinic passcode/i)).toBeVisible();
 
     // 4. Valid passcode signs in and loads OkDoc Clinical Studio
-    await page.locator("#login-passcode").fill("okdoc2026");
+    await page.locator("#login-passcode").fill(PASSCODE);
     await page.getByRole("button", { name: /Sign in to Clinic/i }).click();
     await expect(
       page.getByRole("heading", { name: "OkDoc", exact: true })
@@ -251,7 +252,7 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     // Visit Patient Care View via cryptographic share token
     await page.goto(`/patient/${RAMESH_SHARE_TOKEN}`);
     await expect(
-      page.getByRole("heading", { name: /Ramesh Kumar, 54Y/i })
+      page.getByRole("heading", { name: /Ramesh Kumar, 54/i })
     ).toBeVisible();
     await expect(page.getByRole("link", { name: /Call|कॉल|కాల్/i })).toBeVisible();
     await expect(
@@ -274,7 +275,7 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
       page.getByText("Tell Your Doctor Your Problem by Voice")
     ).toBeVisible();
     await page
-      .getByPlaceholder(/Hold Wispr Flow or tap Record Voice Problem/i)
+      .getByPlaceholder(/Tap Record voice problem|type how you feel/i)
       .fill("Swelling increased slightly near ankle since morning.");
     await page.getByRole("button", { name: "Send to Doctor" }).click();
     await expect(

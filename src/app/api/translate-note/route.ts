@@ -5,10 +5,37 @@ import {
   unauthorizedDoctorResponse,
 } from "@/lib/auth";
 import {
+  localizeClinicPhrase,
   rebuildLocalizedMedicineGuides,
   sanitizeIndicScript,
 } from "@/lib/gemini";
 import { Language, StructuredClinicalNote } from "@/lib/types";
+
+const LANG_TRANSLATION_FIELDS = {
+  type: "object",
+  properties: {
+    summaryText: { type: "string" },
+    careInstructions: { type: "array", items: { type: "string" } },
+    followUpNote: { type: "string" },
+    redFlags: { type: "array", items: { type: "string" } },
+    localizedDiagnosis: { type: "string" },
+    localizedFollowUp: { type: "string" },
+    localizedTimings: { type: "string" },
+    localizedTestsOrdered: { type: "array", items: { type: "string" } },
+    localizedTestsCompleted: { type: "array", items: { type: "string" } },
+  },
+  required: [
+    "summaryText",
+    "careInstructions",
+    "followUpNote",
+    "redFlags",
+    "localizedDiagnosis",
+    "localizedFollowUp",
+    "localizedTimings",
+    "localizedTestsOrdered",
+    "localizedTestsCompleted",
+  ],
+};
 
 const TRANSLATION_SCHEMA = {
   type: "object",
@@ -16,36 +43,9 @@ const TRANSLATION_SCHEMA = {
     summaries: {
       type: "object",
       properties: {
-        en: {
-          type: "object",
-          properties: {
-            summaryText: { type: "string" },
-            careInstructions: { type: "array", items: { type: "string" } },
-            followUpNote: { type: "string" },
-            redFlags: { type: "array", items: { type: "string" } },
-          },
-          required: ["summaryText", "careInstructions", "followUpNote", "redFlags"],
-        },
-        hi: {
-          type: "object",
-          properties: {
-            summaryText: { type: "string" },
-            careInstructions: { type: "array", items: { type: "string" } },
-            followUpNote: { type: "string" },
-            redFlags: { type: "array", items: { type: "string" } },
-          },
-          required: ["summaryText", "careInstructions", "followUpNote", "redFlags"],
-        },
-        te: {
-          type: "object",
-          properties: {
-            summaryText: { type: "string" },
-            careInstructions: { type: "array", items: { type: "string" } },
-            followUpNote: { type: "string" },
-            redFlags: { type: "array", items: { type: "string" } },
-          },
-          required: ["summaryText", "careInstructions", "followUpNote", "redFlags"],
-        },
+        en: LANG_TRANSLATION_FIELDS,
+        hi: LANG_TRANSLATION_FIELDS,
+        te: LANG_TRANSLATION_FIELDS,
       },
       required: ["en", "hi", "te"],
     },
@@ -54,7 +54,7 @@ const TRANSLATION_SCHEMA = {
 };
 
 export async function POST(req: NextRequest) {
-  if (!isDoctorAuthenticatedRequest(req)) {
+  if (!(await isDoctorAuthenticatedRequest(req))) {
     return unauthorizedDoctorResponse();
   }
 
@@ -81,16 +81,20 @@ export async function POST(req: NextRequest) {
         const ai = new GoogleGenAI({
           apiKey,
           apiVersion: "v1beta",
-          httpOptions: { timeout: 8500, retryOptions: { attempts: 1 } },
+          httpOptions: { timeout: 9000, retryOptions: { attempts: 1 } },
         });
 
-        const prompt = `Translate the doctor's verified clinical edits cleanly into warm, plain-language patient instructions in English ('en'), Hindi ('hi' in pure Devanagari script only — zero Bengali/Telugu characters), and Telugu ('te' in pure Telugu script only — zero Devanagari/Hindi or Bengali characters). Keep medicine brand names and lab numbers intact.
+        const prompt = `Translate EVERY field cleanly into plain-language patient instructions in English ('en'), Hindi ('hi' — pure Devanagari script only, zero Bengali/Telugu characters), and Telugu ('te' — pure Telugu script only, zero Devanagari/Hindi or Bengali characters).
+Keep medicine brand names and lab numbers intact, but translate ALL dates, clock timings (AM/PM/OPD/Tele-consult), diagnosis, recommended tests, completed tests, care instructions, and red flags completely into each language!
 
 Verified Doctor Clinical Fields for ${firstName}:
 - Chief Complaint: ${withLocalizedMeds.chiefComplaint}
 - Diagnosis: ${withLocalizedMeds.diagnosis}
 - Care Plan / Next Steps: ${JSON.stringify(withLocalizedMeds.nextSteps)}
-- Follow-up: ${withLocalizedMeds.followUpDate} (${withLocalizedMeds.consultTimings})
+- Follow-up: ${withLocalizedMeds.followUpDate}
+- Available Timings: ${withLocalizedMeds.consultTimings}
+- Tests Ordered: ${JSON.stringify(withLocalizedMeds.testsOrdered || [])}
+- Tests Already Done: ${JSON.stringify(withLocalizedMeds.testsCompleted || [])}
 - Warning Signs (Red Flags): ${JSON.stringify(withLocalizedMeds.redFlags)}`;
 
         const interaction = await Promise.race([
@@ -98,7 +102,7 @@ Verified Doctor Clinical Fields for ${firstName}:
             model: "gemini-3.5-flash-lite",
             store: false,
             system_instruction:
-              "You are OkDoc Medical Translator. Synchronize patient summaries strictly to match the doctor's edited diagnosis, care instructions, follow-up, and red flags in English, pure Hindi (Devanagari only), and pure Telugu (Telugu script only).",
+              "You are OkDoc Medical Translator. Synchronize EVERY patient-facing summary field completely in English, pure Hindi (Devanagari only), and pure Telugu (Telugu script only) with zero untranslated English sentences or headers left inside Hindi/Telugu outputs.",
             input: prompt,
             response_format: {
               type: "text",
@@ -107,7 +111,7 @@ Verified Doctor Clinical Fields for ${firstName}:
             },
           }),
           new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error("translate-note timeout")), 8000)
+            setTimeout(() => reject(new Error("translate-note timeout")), 8500)
           ),
         ]);
 
@@ -120,6 +124,11 @@ Verified Doctor Clinical Fields for ${firstName}:
                 careInstructions: string[];
                 followUpNote: string;
                 redFlags: string[];
+                localizedDiagnosis: string;
+                localizedFollowUp: string;
+                localizedTimings: string;
+                localizedTestsOrdered: string[];
+                localizedTestsCompleted: string[];
               }
             >;
           };
@@ -139,6 +148,30 @@ Verified Doctor Clinical Fields for ${firstName}:
                 redFlags: (tr.redFlags || []).map((s) =>
                   sanitizeIndicScript(s, lang)
                 ),
+                localizedDiagnosis: sanitizeIndicScript(
+                  tr.localizedDiagnosis || withLocalizedMeds.diagnosis,
+                  lang
+                ),
+                localizedFollowUp: sanitizeIndicScript(
+                  tr.localizedFollowUp ||
+                    localizeClinicPhrase(withLocalizedMeds.followUpDate, lang),
+                  lang
+                ),
+                localizedTimings: sanitizeIndicScript(
+                  tr.localizedTimings ||
+                    localizeClinicPhrase(withLocalizedMeds.consultTimings, lang),
+                  lang
+                ),
+                localizedTestsOrdered: (
+                  tr.localizedTestsOrdered ||
+                  withLocalizedMeds.testsOrdered ||
+                  []
+                ).map((s) => sanitizeIndicScript(s, lang)),
+                localizedTestsCompleted: (
+                  tr.localizedTestsCompleted ||
+                  withLocalizedMeds.testsCompleted ||
+                  []
+                ).map((s) => sanitizeIndicScript(s, lang)),
               };
             }
           }
@@ -156,7 +189,7 @@ Verified Doctor Clinical Fields for ${firstName}:
       }
     }
 
-    // Fallback: ensure Hindi/Telugu follow-up & diagnosis reflect updated diagnosis/follow-up cleanly
+    // Fallback: ensure Hindi/Telugu follow-up, timings & diagnosis reflect updated fields cleanly
     const nextSummaries = { ...withLocalizedMeds.summaries };
     if (nextSummaries.hi) {
       nextSummaries.hi = {
@@ -165,7 +198,28 @@ Verified Doctor Clinical Fields for ${firstName}:
           `डॉक्टर द्वारा अपडेट की गई जानकारी: ${withLocalizedMeds.diagnosis}। कृपया नीचे दिए गए निर्देशों का पालन करें।`,
           "hi"
         ),
-        followUpNote: `अगली जांच: ${withLocalizedMeds.followUpDate} (${withLocalizedMeds.consultTimings})`,
+        followUpNote: sanitizeIndicScript(
+          localizeClinicPhrase(
+            `अगली जांच: ${withLocalizedMeds.followUpDate}`,
+            "hi"
+          ),
+          "hi"
+        ),
+        localizedDiagnosis: sanitizeIndicScript(withLocalizedMeds.diagnosis, "hi"),
+        localizedFollowUp: sanitizeIndicScript(
+          localizeClinicPhrase(withLocalizedMeds.followUpDate, "hi"),
+          "hi"
+        ),
+        localizedTimings: sanitizeIndicScript(
+          localizeClinicPhrase(withLocalizedMeds.consultTimings, "hi"),
+          "hi"
+        ),
+        localizedTestsOrdered: (withLocalizedMeds.testsOrdered || []).map((t) =>
+          localizeClinicPhrase(t, "hi")
+        ),
+        localizedTestsCompleted: (withLocalizedMeds.testsCompleted || []).map((t) =>
+          localizeClinicPhrase(t, "hi")
+        ),
       };
     }
     if (nextSummaries.te) {
@@ -175,7 +229,28 @@ Verified Doctor Clinical Fields for ${firstName}:
           `డాక్టర్ అప్‌డేట్ చేసిన వివరాలు: ${withLocalizedMeds.diagnosis}. దయచేసి కింద ఉన్న సూచనలు పాటించండి.`,
           "te"
         ),
-        followUpNote: `తదుపరి పరీక్ష: ${withLocalizedMeds.followUpDate} (${withLocalizedMeds.consultTimings})`,
+        followUpNote: sanitizeIndicScript(
+          localizeClinicPhrase(
+            `తదుపరి పరీక్ష: ${withLocalizedMeds.followUpDate}`,
+            "te"
+          ),
+          "te"
+        ),
+        localizedDiagnosis: sanitizeIndicScript(withLocalizedMeds.diagnosis, "te"),
+        localizedFollowUp: sanitizeIndicScript(
+          localizeClinicPhrase(withLocalizedMeds.followUpDate, "te"),
+          "te"
+        ),
+        localizedTimings: sanitizeIndicScript(
+          localizeClinicPhrase(withLocalizedMeds.consultTimings, "te"),
+          "te"
+        ),
+        localizedTestsOrdered: (withLocalizedMeds.testsOrdered || []).map((t) =>
+          localizeClinicPhrase(t, "te")
+        ),
+        localizedTestsCompleted: (withLocalizedMeds.testsCompleted || []).map((t) =>
+          localizeClinicPhrase(t, "te")
+        ),
       };
     }
 

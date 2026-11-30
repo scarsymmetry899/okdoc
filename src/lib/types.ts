@@ -37,6 +37,7 @@ export interface LocalizedMedicineGuide {
   timingSlots: ("morning" | "afternoon" | "night")[];
   relationText: string;
   durationText: string;
+  durationDays?: number;
   instructions: string;
   reminderTimes?: string;
 }
@@ -50,6 +51,11 @@ export interface LocalizedSummary {
   followUpNote: string;
   redFlagsTitle: string;
   redFlags: string[];
+  localizedDiagnosis?: string;
+  localizedFollowUp?: string;
+  localizedTimings?: string;
+  localizedTestsOrdered?: string[];
+  localizedTestsCompleted?: string[];
 }
 
 export interface StructuredClinicalNote {
@@ -60,6 +66,8 @@ export interface StructuredClinicalNote {
   consultTimings: string;
   nextSteps: string[];
   testsOrdered: string[];
+  testsCompleted?: string[];
+  allergyWarnings?: string[];
   redFlags: string[];
   lowConfidenceFields: string[];
   doctorApproved: boolean;
@@ -87,6 +95,7 @@ export interface VisitNote {
   structured: StructuredClinicalNote;
   dispatchHistory: DispatchRecord[];
   aiEngine?: "gemini" | "demo";
+  supersedesVisitId?: string;
 }
 
 export type TestCategory =

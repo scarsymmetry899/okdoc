@@ -8,7 +8,7 @@ import { getCaseById, saveCase } from "@/lib/store";
 import { DispatchRecord, Language } from "@/lib/types";
 
 export async function POST(req: NextRequest) {
-  if (!isDoctorAuthenticatedRequest(req)) {
+  if (!(await isDoctorAuthenticatedRequest(req))) {
     return unauthorizedDoctorResponse();
   }
   try {

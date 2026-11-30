@@ -63,7 +63,15 @@ async function resolveSrvUriViaGoogleDns(srvUri: string): Promise<string | null>
   }
 }
 
-async function getMongoCollection() {
+export function isDemoSeedCaseId(id?: string | null): boolean {
+  return (
+    id === "case-ramesh-kumar" ||
+    id === "case-lakshmi-devi" ||
+    id === "case-ananya-sharma"
+  );
+}
+
+export async function getMongoDatabase() {
   if (
     globalForStore.__okdocMongoRetryAfter &&
     Date.now() < globalForStore.__okdocMongoRetryAfter
@@ -106,14 +114,18 @@ async function getMongoCollection() {
       }
     }
     const dbName = process.env.MONGODB_DB?.trim() || "okdoc";
-    const db = globalForStore.__okdocMongoClient.db(dbName);
-    return db.collection<PatientCase>("cases");
+    return globalForStore.__okdocMongoClient.db(dbName);
   } catch (err) {
     console.warn("MongoDB connection failed, using local store for 2m:", err);
     globalForStore.__okdocMongoClient = undefined;
     globalForStore.__okdocMongoRetryAfter = Date.now() + 120_000;
     return null;
   }
+}
+
+async function getMongoCollection() {
+  const db = await getMongoDatabase();
+  return db ? db.collection<PatientCase>("cases") : null;
 }
 
 async function readLocalCases(): Promise<PatientCase[]> {

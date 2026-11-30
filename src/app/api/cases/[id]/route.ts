@@ -18,7 +18,7 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!isDoctorAuthenticatedRequest(req)) {
+  if (!(await isDoctorAuthenticatedRequest(req))) {
     return unauthorizedDoctorResponse();
   }
   const { id } = await context.params;
@@ -33,7 +33,7 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!isDoctorAuthenticatedRequest(req)) {
+  if (!(await isDoctorAuthenticatedRequest(req))) {
     return unauthorizedDoctorResponse();
   }
   try {
@@ -49,12 +49,17 @@ export async function PATCH(
 
     if (body.action === "upsert_visit" && body.visit) {
       const incoming = body.visit as VisitNote;
-      const idx = updated.visits.findIndex((v) => v.id === incoming.id);
+      const isDraft = incoming.status === "draft";
       const visitToSave: VisitNote = {
         ...incoming,
         updatedAt: now,
+        structured: {
+          ...incoming.structured,
+          doctorApproved: isDraft ? false : Boolean(incoming.structured?.doctorApproved),
+        },
       };
 
+      const idx = updated.visits.findIndex((v) => v.id === visitToSave.id);
       const nextVisits = [...updated.visits];
       if (idx >= 0) {
         nextVisits[idx] = visitToSave;
@@ -75,7 +80,9 @@ export async function PATCH(
         ...updated,
         visits: nextVisits,
         nextFollowUp:
-          visitToSave.structured.followUpDate || updated.nextFollowUp,
+          !isDraft && visitToSave.structured.followUpDate
+            ? visitToSave.structured.followUpDate
+            : updated.nextFollowUp,
         status: nextStatus,
         lastActivityAt: now,
         lastPreview:
@@ -216,7 +223,7 @@ export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!isDoctorAuthenticatedRequest(req)) {
+  if (!(await isDoctorAuthenticatedRequest(req))) {
     return unauthorizedDoctorResponse();
   }
   try {

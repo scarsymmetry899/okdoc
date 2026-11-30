@@ -81,7 +81,7 @@ function buildEmailHtml(
 }
 
 export async function POST(req: NextRequest) {
-  if (!isDoctorAuthenticatedRequest(req)) {
+  if (!(await isDoctorAuthenticatedRequest(req))) {
     return unauthorizedDoctorResponse();
   }
   try {

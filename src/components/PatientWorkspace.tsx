@@ -682,12 +682,39 @@ export function PatientWorkspace({
                       </div>
 
                       <div className="space-y-1">
+                        {visit.structured.allergyWarnings &&
+                          visit.structured.allergyWarnings.length > 0 && (
+                            <div className="mb-2 rounded-xl bg-red-50 dark:bg-red-950/40 ring-1 ring-red-300 dark:ring-red-800 px-3 py-2 text-xs font-semibold text-[#B91C1C] dark:text-red-200">
+                              Allergy warning: {visit.structured.allergyWarnings[0]}
+                            </div>
+                          )}
                         <p className="text-base font-semibold text-slate-900 dark:text-slate-50 leading-snug">
                           {visit.structured.diagnosis}
                         </p>
                         <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-[65ch]">
                           {visit.structured.chiefComplaint}
                         </p>
+                        {((visit.structured.testsCompleted?.length ?? 0) > 0 ||
+                          visit.structured.testsOrdered.length > 0) && (
+                          <div className="flex flex-wrap gap-1.5 pt-1.5">
+                            {visit.structured.testsCompleted?.map((tc, ti) => (
+                              <span
+                                key={`tc-${ti}`}
+                                className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-200/70 dark:ring-emerald-800/40"
+                              >
+                                Done: {tc}
+                              </span>
+                            ))}
+                            {visit.structured.testsOrdered.map((to, ti) => (
+                              <span
+                                key={`to-${ti}`}
+                                className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/50 text-[#0052CC] dark:text-blue-300 ring-1 ring-blue-200/70 dark:ring-blue-800/40"
+                              >
+                                Ordered: {to}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       {visit.structured.medicines.length > 0 && (

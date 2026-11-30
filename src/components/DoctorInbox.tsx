@@ -226,10 +226,23 @@ export function DoctorInbox({
         activeVisit.structured,
         selectedCase.name
       );
+      const wasApprovedOrSent =
+        activeVisit.status === "sent" || activeVisit.structured.doctorApproved;
+      const revisionId = activeVisit.id.startsWith("visit-rev-")
+        ? activeVisit.id
+        : `visit-rev-${activeVisit.id}`;
       const visitToSave: VisitNote = {
         ...activeVisit,
-        structured: syncedStructured,
-        status: activeVisit.status === "sent" ? "saved" : "draft",
+        id: wasApprovedOrSent ? revisionId : activeVisit.id,
+        supersedesVisitId: wasApprovedOrSent
+          ? activeVisit.supersedesVisitId || activeVisit.id
+          : activeVisit.supersedesVisitId,
+        sentAt: undefined,
+        status: "draft",
+        structured: {
+          ...syncedStructured,
+          doctorApproved: false,
+        },
       };
       const res = await fetch(`/api/cases/${selectedCase.id}`, {
         method: "PATCH",
@@ -825,6 +838,7 @@ export function DoctorInbox({
           open={reviewOpen}
           isOrganizing={isOrganizing}
           visit={activeVisit}
+          patientAllergies={selectedCase?.patientBrief?.allergies}
           saving={savingDraft}
           onClose={() => setReviewOpen(false)}
           onChangeStructured={(nextStructured: StructuredClinicalNote) => {
