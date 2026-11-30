@@ -209,6 +209,7 @@ function buildMedicineGuide(
       relationText: RELATION_LABELS[lang][med.timing.relation],
       durationText: med.duration,
       instructions: med.instructions || "",
+      reminderTimes: med.reminderTimes,
     };
   });
 }
@@ -284,11 +285,19 @@ export async function structureClinicalDictation(
         .join("; ");
 
       const attachmentContext = patient.attachments
-        .map((a) => `${a.title} [${a.summaryTag || a.kind}]`)
-        .join("; ");
+        .map((a) => {
+          const parts = [
+            `${a.title} [${a.testCategory || a.kind} · ${a.testStatus || "completed"}]`,
+            a.summaryTag ? `Summary: ${a.summaryTag}` : "",
+            a.highlights?.length ? `Findings: ${a.highlights.join(", ")}` : "",
+            a.aiInsights ? `Insights: ${a.aiInsights}` : "",
+          ].filter(Boolean);
+          return parts.join(" | ");
+        })
+        .join("\n- ");
 
       const systemInstruction = `You are OkDoc Clinical AI, assisting an experienced Indian OPD / tele-consult physician.
-The doctor dictated a short voice note using Wispr Flow. The dictation may mix English, Hindi (Hinglish/Devanagari), and Telugu (Tenglish/Telugu script) clinical phrasing.
+The doctor dictated a short voice note using Wispr Flow. The dictation may mix English, Hindi (Hinglish/Devanagari), and Telugu (Tenglish/Telugu script) clinical phrasing across any medical condition or specialty.
 Convert the dictation accurately into structured clinical fields AND generate warm, clear, patient-friendly summaries in ALL THREE languages: English (en), Hindi (hi in Devanagari script), and Telugu (te in Telugu script).
 Never invent medicines or lab results not supported by the dictation or patient context. If a dose, duration, or follow-up date is vague or omitted, set lowConfidence=true on that medicine and add the field name to lowConfidenceFields so the doctor double-checks it.
 Default consultTimings if not overridden in dictation: "${patient.availableTimings}".`;
@@ -296,7 +305,9 @@ Default consultTimings if not overridden in dictation: "${patient.availableTimin
       const prompt = `Patient: ${patient.name}, ${patient.age}Y/${patient.gender}, Preferred language: ${patient.preferredLanguage}
 Clinic timings: ${patient.availableTimings}
 Recent visits: ${recentContext || "None"}
-Attachments on case: ${attachmentContext || "None"}
+Patient Brief / Vitals: ${patient.patientBrief?.vitalsSummary || "None"} | Allergies: ${patient.patientBrief?.allergies || "None"}
+Attachments & Lab Report Insights:
+${attachmentContext ? `- ${attachmentContext}` : "None"}
 
 Doctor's dictated voice note:
 """
@@ -304,8 +315,8 @@ ${rawDictation.trim()}
 """`;
 
       const candidateModels = [
-        "gemini-4-hydrogen",
         "gemini-3.5-flash-lite",
+        "gemini-4-hydrogen",
       ] as const;
 
       const cooldowns = (globalForGemini.__okdocModelCooldowns ||= {});
@@ -528,6 +539,46 @@ function parseDemoDictation(
       defaultDuration: "3 days",
       defaultInstr: "Once daily after food",
     },
+    {
+      pattern: /amlo|amlodipine|telmisartan|telma/i,
+      name: "Tab. Amlodipine / Telmisartan",
+      defaultDose: "1 tablet",
+      defaultRelation: "after_food",
+      defaultDuration: "30 days",
+      defaultInstr: "Take daily at the same morning time; monitor BP",
+    },
+    {
+      pattern: /pan\s*d|pantoprazole|rabeprazole|omeprazole|rantac/i,
+      name: "Cap. Pantoprazole / Antacid",
+      defaultDose: "40 mg",
+      defaultRelation: "before_food",
+      defaultDuration: "14 days",
+      defaultInstr: "30 minutes before breakfast",
+    },
+    {
+      pattern: /sumatriptan|naproxen|migraine/i,
+      name: "Tab. Naproxen / Migraine Relief",
+      defaultDose: "1 tablet",
+      defaultRelation: "after_food",
+      defaultDuration: "SOS",
+      defaultInstr: "Take at headache onset with water",
+    },
+    {
+      pattern: /nitrofurantoin|cipro|norflox/i,
+      name: "Tab. Nitrofurantoin / UTI Course",
+      defaultDose: "100 mg",
+      defaultRelation: "after_food",
+      defaultDuration: "5 days",
+      defaultInstr: "Complete full 5-day course with plenty of fluids",
+    },
+    {
+      pattern: /iron|folic|autrin|orofer|b12/i,
+      name: "Tab. Iron + Folic Acid",
+      defaultDose: "1 tablet",
+      defaultRelation: "after_food",
+      defaultDuration: "30 days",
+      defaultInstr: "Avoid tea or coffee within 1 hour of tablet",
+    },
   ];
 
   drugRules.forEach((rule, i) => {
@@ -569,6 +620,37 @@ function parseDemoDictation(
     }
   });
 
+  // Generic medicine detector for any custom Tab./Cap./Syp. mentioned
+  if (medicines.length === 0) {
+    const genericMedRegex =
+      /\b(?:Tab\.?|Cap\.?|Syp\.?|Tablet|Capsule|Syrup)\s+([A-Z][A-Za-z0-9\s\-+]{2,28}(?:\d+\s*(?:mg|mcg|ml))?)/g;
+    let m: RegExpExecArray | null;
+    while ((m = genericMedRegex.exec(raw)) !== null && medicines.length < 4) {
+      const fullName = m[0].trim();
+      const windowText = raw.slice(
+        m.index,
+        Math.min(raw.length, m.index + 110)
+      );
+      const freq = parseFrequencyCode(windowText);
+      const durMatch = windowText.match(/(\d+\s*(?:days?|din|weeks?|months?))/i);
+      medicines.push({
+        id: `med-gen-${Date.now()}-${medicines.length}`,
+        name: fullName,
+        dose: "1 unit",
+        frequencyCode: freq.code,
+        timing: {
+          morning: freq.morning,
+          afternoon: freq.afternoon,
+          night: freq.night,
+          relation: /before|empty/i.test(windowText) ? "before_food" : "after_food",
+        },
+        duration: durMatch ? durMatch[1] : "5 days",
+        instructions: "Follow prescribed timing",
+        lowConfidence: !durMatch,
+      });
+    }
+  }
+
   if (medicines.length === 0) {
     medicines.push({
       id: `med-demo-${Date.now()}-0`,
@@ -583,7 +665,7 @@ function parseDemoDictation(
     lowConfidenceFields.push("medicines[0].name", "medicines[0].dose");
   }
 
-  // Context-aware clinical extraction
+  // Context-aware clinical extraction across ailments
   let chiefComplaint = `${patient.visitType === "teleconsult" ? "Tele-consult" : "OPD"} follow-up review`;
   let diagnosis = "Clinical review — verify impression";
   let followUpDate = "Review in 5–7 days";
@@ -624,9 +706,45 @@ function parseDemoDictation(
       "Gum bleeding, nosebleed, or extreme dizziness"
     );
     followUpDate = "Optional tele-consult in 7 days (6:00 PM – 7:30 PM)";
+  } else if (/bp|hypertension|blood pressure/i.test(lower)) {
+    chiefComplaint = raw.split(/[.।]/)[0]?.trim() || "Elevated blood pressure follow-up";
+    diagnosis = "Essential Hypertension — Medication & Lifestyle Review";
+    nextSteps.push(
+      "Reduce dietary salt intake (<5 g/day) and take brisk 30-min daily walk",
+      "Maintain a home morning & evening BP log"
+    );
+    testsOrdered.push("Lipid Profile & Serum Creatinine");
+    redFlags.push("Severe headache, blurred vision, chest pain, or BP > 180/110");
+  } else if (/migraine|headache|sar dard/i.test(lower)) {
+    chiefComplaint = raw.split(/[.।]/)[0]?.trim() || "Recurrent throbbing headache / migraine";
+    diagnosis = "Acute Migraine / Tension Headache";
+    nextSteps.push(
+      "Rest in a quiet, dark room during headache episodes and stay hydrated",
+      "Avoid skipped meals and bright screen triggers"
+    );
+    redFlags.push("Sudden worst-ever headache, neck stiffness, vision loss, or weakness");
+  } else if (/gastritis|acidity|acid|reflux|gerd|stomach/i.test(lower)) {
+    chiefComplaint = raw.split(/[.।]/)[0]?.trim() || "Epigastric burning & acidity";
+    diagnosis = "Acute Gastritis / Gastroesophageal Reflux (GERD)";
+    nextSteps.push(
+      "Eat small, non-spicy meals; avoid lying down for 2 hours after dinner"
+    );
+    redFlags.push("Black tarry stools, persistent vomiting, or severe upper abdominal pain");
+  } else if (/uti|burning micturition|urine/i.test(lower)) {
+    chiefComplaint = raw.split(/[.।]/)[0]?.trim() || "Urinary burning & frequency";
+    diagnosis = "Uncomplicated Urinary Tract Infection (UTI)";
+    nextSteps.push("Drink 2.5–3 liters of water daily and complete full antibiotic course");
+    testsOrdered.push("Urine Routine & Culture Sensitivity");
+    redFlags.push("High fever with chills, flank/back pain, or vomiting");
+  } else if (/fever|viral|throat|cold|flu/i.test(lower)) {
+    chiefComplaint = raw.split(/[.।]/)[0]?.trim() || "Acute febrile / viral upper respiratory illness";
+    diagnosis = "Acute Viral Upper Respiratory Infection (URI)";
+    nextSteps.push("Stay well hydrated, warm salt-water gargles, and adequate rest");
+    testsOrdered.push("CBC if fever persists beyond Day 3");
+    redFlags.push("Fever > 103°F, breathlessness, confusion, or chest tightness");
   } else {
     chiefComplaint = raw.split(/[.।]/)[0]?.trim() || chiefComplaint;
-    diagnosis = "Needs doctor confirmation";
+    diagnosis = raw.split(/[.।]/)[0]?.trim() || "General Clinical Consultation";
     lowConfidenceFields.push("diagnosis");
     nextSteps.push("Follow prescribed medication schedule and hydration");
     redFlags.push("High fever, breathing difficulty, or worsening symptoms");

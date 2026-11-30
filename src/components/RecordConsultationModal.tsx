@@ -151,21 +151,24 @@ export function RecordConsultationModal({
         setIsTranscribing(true);
         setMicNote("Transcribing consultation with Gemini…");
         try {
-          const wavDataUrl = await blobTo16kHzWavBase64(blob);
-          setAudioDataUrl(wavDataUrl);
+          const wavBase64 = await blobTo16kHzWavBase64(blob);
+          const audioUrl = `data:audio/wav;base64,${wavBase64}`;
+          setAudioDataUrl(audioUrl);
 
           const res = await fetch("/api/transcribe", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              audioDataUrl: wavDataUrl,
-              languageHint: patientCase.preferredLanguage,
+              audioBase64: wavBase64,
+              mimeType: "audio/wav",
+              patientName: patientCase.name,
+              existingText: transcript,
             }),
           });
           const data = await res.json();
-          if (res.ok && data.transcript) {
+          if (res.ok && data.text) {
             setTranscript((prev) =>
-              prev ? `${prev.trim()}\n${data.transcript}` : data.transcript
+              prev ? `${prev.trim()}\n${data.text.trim()}` : data.text.trim()
             );
             setMicNote(`Transcribed (${durationRef.current}s audio attached)`);
           } else {

@@ -46,6 +46,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (Buffer.from(audioBase64, "base64").length <= 64) {
+      return NextResponse.json({
+        text: "",
+        engine: "empty-audio",
+      });
+    }
+
     const wisprKey = process.env.WISPR_FLOW_API_KEY?.trim();
 
     // 1. Primary path: Wispr Flow Voice Interface API when WISPR_FLOW_API_KEY is set

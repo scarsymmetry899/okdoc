@@ -25,6 +25,8 @@ export interface MedicineItem {
   timing: MedicineTiming;
   duration: string;
   instructions?: string;
+  reminderTimes?: string; // e.g. "8:00 AM, 9:00 PM"
+  remindersEnabled?: boolean;
   lowConfidence?: boolean;
 }
 
@@ -36,6 +38,7 @@ export interface LocalizedMedicineGuide {
   relationText: string;
   durationText: string;
   instructions: string;
+  reminderTimes?: string;
 }
 
 export interface LocalizedSummary {
@@ -86,6 +89,16 @@ export interface VisitNote {
   aiEngine?: "gemini" | "demo";
 }
 
+export type TestCategory =
+  | "blood_cbc"
+  | "diabetes_hba1c"
+  | "thyroid"
+  | "lipid_cardiac"
+  | "liver_kidney"
+  | "imaging_xray"
+  | "wound_photo"
+  | "other";
+
 export interface PatientAttachment {
   id: string;
   title: string;
@@ -94,8 +107,12 @@ export interface PatientAttachment {
   mimeType: string;
   dataUrl: string;
   uploadedAt: string;
+  testCategory?: TestCategory;
+  testStatus?: "completed" | "recommended";
+  uploadedBy?: "clinic" | "patient";
   summaryTag?: string;
   highlights?: string[];
+  aiInsights?: string;
 }
 
 export interface PatientMessage {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCaseByShareToken, saveCase } from "@/lib/store";
-import { Language, PatientMessage } from "@/lib/types";
+import { Language, PatientAttachment, PatientMessage } from "@/lib/types";
 
 export async function GET(
   _req: NextRequest,
@@ -29,6 +29,44 @@ export async function POST(
     }
 
     const body = await req.json();
+    const now = new Date().toISOString();
+
+    if (body?.action === "upload_report" && body?.attachment) {
+      const incoming = body.attachment as PatientAttachment;
+      const savedAttachment: PatientAttachment = {
+        ...incoming,
+        id: incoming.id || `att-${Date.now()}`,
+        uploadedAt: incoming.uploadedAt || now,
+        testStatus: "completed",
+        uploadedBy: "patient",
+      };
+
+      const insightMsg: PatientMessage = {
+        id: `msg-rep-${Date.now()}`,
+        sender: "patient",
+        sentAt: now,
+        channel: "portal",
+        text: savedAttachment.aiInsights
+          ? `Uploaded test report: ${savedAttachment.title} — ${savedAttachment.aiInsights}`
+          : `Uploaded completed test report: ${savedAttachment.title} (${savedAttachment.summaryTag || "Ready for doctor review"})`,
+      };
+
+      const updated = await saveCase({
+        ...patientCase,
+        attachments: [savedAttachment, ...patientCase.attachments],
+        messages: [...patientCase.messages, insightMsg],
+        status: "needs_reply",
+        lastActivityAt: now,
+        lastPreview: `New report: ${savedAttachment.title} (${savedAttachment.summaryTag || "Insights ready"})`,
+      });
+
+      return NextResponse.json({
+        ok: true,
+        attachment: savedAttachment,
+        patientCase: updated,
+      });
+    }
+
     const text = typeof body?.text === "string" ? body.text.trim() : "";
     const audioDataUrl =
       typeof body?.audioDataUrl === "string" ? body.audioDataUrl : undefined;
@@ -46,7 +84,6 @@ export async function POST(
       );
     }
 
-    const now = new Date().toISOString();
     const newMsg: PatientMessage = {
       id: `msg-${Date.now()}`,
       sender: "patient",

@@ -1,9 +1,16 @@
 "use client";
 
-import { FileText, Image as ImageIcon, Upload, X } from "lucide-react";
+import {
+  CheckCircle2,
+  FileText,
+  Image as ImageIcon,
+  Sparkles,
+  Upload,
+  X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
-import { PatientAttachment } from "@/lib/types";
-import { formatTimestamp } from "@/lib/format-utils";
+import { PatientAttachment, TestCategory } from "@/lib/types";
+import { formatTimestamp, TEST_CATEGORY_META } from "@/lib/format-utils";
 
 export function AttachmentPreviewModal({
   attachment,
@@ -47,9 +54,21 @@ export function AttachmentPreviewModal({
               )}
             </span>
             <div className="min-w-0">
-              <h3 className="font-semibold text-base leading-snug truncate text-slate-900 dark:text-slate-50">
-                {attachment.title}
-              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-semibold text-base leading-snug truncate text-slate-900 dark:text-slate-50">
+                  {attachment.title}
+                </h3>
+                {attachment.testCategory && (
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-300 ring-1 ring-blue-200/70 dark:ring-blue-800/50">
+                    {TEST_CATEGORY_META[attachment.testCategory].short}
+                  </span>
+                )}
+                {attachment.testStatus === "completed" && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-200/70 dark:ring-emerald-800/50">
+                    <CheckCircle2 className="w-3 h-3" /> Test Done
+                  </span>
+                )}
+              </div>
               <p
                 suppressHydrationWarning
                 className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5"
@@ -84,6 +103,17 @@ export function AttachmentPreviewModal({
             />
           )}
 
+          {attachment.aiInsights && (
+            <div className="w-full rounded-xl bg-[#F4F8FF] dark:bg-blue-950/35 ring-1 ring-[#0052CC]/25 p-4 space-y-1.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#0052CC] dark:text-blue-400 inline-flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" /> AI Clinical Insights for Doctor
+              </p>
+              <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-100">
+                {attachment.aiInsights}
+              </p>
+            </div>
+          )}
+
           {attachment.highlights && attachment.highlights.length > 0 && (
             <div className="w-full rounded-xl bg-white dark:bg-[#101827] shadow-card p-4">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#0052CC] dark:text-blue-400 mb-2">
@@ -109,13 +139,21 @@ export function UploadAttachmentModal({
   open,
   onClose,
   onUpload,
+  uploadedBy = "clinic",
+  patientName,
 }: {
   open: boolean;
   onClose: () => void;
   onUpload: (att: PatientAttachment) => Promise<void>;
+  uploadedBy?: "clinic" | "patient";
+  patientName?: string;
 }) {
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<"lab_pdf" | "wound_photo">("lab_pdf");
+  const [testCategory, setTestCategory] = useState<TestCategory>("blood_cbc");
+  const [testStatus, setTestStatus] = useState<"completed" | "recommended">(
+    "completed"
+  );
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -152,16 +190,58 @@ export function UploadAttachmentModal({
         reader.readAsDataURL(file);
       });
 
+      const resolvedTitle = title.trim() || file.name.replace(/\.[^/.]+$/, "");
+      const resolvedMime =
+        file.type || (kind === "lab_pdf" ? "application/pdf" : "image/jpeg");
+
+      let summaryTag =
+        kind === "lab_pdf"
+          ? TEST_CATEGORY_META[testCategory].short
+          : "Clinical Photo";
+      let highlights: string[] | undefined;
+      let aiInsights: string | undefined;
+      let finalCategory: TestCategory = testCategory;
+
+      try {
+        const analysisRes = await fetch("/api/analyze-report", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: resolvedTitle,
+            kind,
+            fileName: file.name,
+            mimeType: resolvedMime,
+            dataUrl,
+            testCategory,
+            patientName,
+          }),
+        });
+        if (analysisRes.ok) {
+          const analysis = await analysisRes.json();
+          if (analysis.summaryTag) summaryTag = analysis.summaryTag;
+          if (Array.isArray(analysis.highlights))
+            highlights = analysis.highlights;
+          if (analysis.aiInsights) aiInsights = analysis.aiInsights;
+          if (analysis.testCategory) finalCategory = analysis.testCategory;
+        }
+      } catch {
+        // fallback cleanly without blocking attachment save
+      }
+
       const attachment: PatientAttachment = {
         id: `att-${Date.now()}`,
-        title: title.trim() || file.name.replace(/\.[^/.]+$/, ""),
+        title: resolvedTitle,
         kind,
         fileName: file.name,
-        mimeType:
-          file.type || (kind === "lab_pdf" ? "application/pdf" : "image/jpeg"),
+        mimeType: resolvedMime,
         dataUrl,
         uploadedAt: new Date().toISOString(),
-        summaryTag: kind === "lab_pdf" ? "Lab PDF" : "Photo",
+        testCategory: finalCategory,
+        testStatus,
+        uploadedBy,
+        summaryTag,
+        highlights,
+        aiInsights,
       };
 
       await onUpload(attachment);
@@ -184,18 +264,23 @@ export function UploadAttachmentModal({
       onClick={onClose}
     >
       <div
-        className="animate-modal-in w-full max-w-md rounded-2xl bg-white dark:bg-[#101827] ring-1 ring-slate-900/10 dark:ring-white/10 shadow-float p-6"
+        className="animate-modal-in w-full max-w-md max-h-[92vh] overflow-y-auto okdoc-scroll rounded-2xl bg-white dark:bg-[#101827] ring-1 ring-slate-900/10 dark:ring-white/10 shadow-float p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-5">
-          <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-50">
-            Add report or photo
-          </h3>
+          <div>
+            <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+              Add report or photo
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              AI automatically extracts highlights &amp; sends insights to doctor
+            </p>
+          </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close upload modal"
-            className="btn-tactile min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+            className="btn-tactile min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
           >
             <X className="w-5 h-5" />
           </button>
@@ -205,8 +290,11 @@ export function UploadAttachmentModal({
           <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 dark:bg-slate-900 p-1">
             <button
               type="button"
-              onClick={() => setKind("lab_pdf")}
-              className={`btn-tactile min-h-11 rounded-[10px] px-3 text-sm font-medium flex items-center justify-center gap-2 ${
+              onClick={() => {
+                setKind("lab_pdf");
+                if (testCategory === "wound_photo") setTestCategory("blood_cbc");
+              }}
+              className={`btn-tactile min-h-11 rounded-[10px] px-3 text-sm font-medium flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] ${
                 kind === "lab_pdf"
                   ? "bg-white dark:bg-[#172235] text-[#0052CC] dark:text-blue-400 shadow-xs font-semibold"
                   : "text-slate-600 dark:text-slate-300"
@@ -217,8 +305,11 @@ export function UploadAttachmentModal({
             </button>
             <button
               type="button"
-              onClick={() => setKind("wound_photo")}
-              className={`btn-tactile min-h-11 rounded-[10px] px-3 text-sm font-medium flex items-center justify-center gap-2 ${
+              onClick={() => {
+                setKind("wound_photo");
+                setTestCategory("wound_photo");
+              }}
+              className={`btn-tactile min-h-11 rounded-[10px] px-3 text-sm font-medium flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] ${
                 kind === "wound_photo"
                   ? "bg-white dark:bg-[#172235] text-[#0052CC] dark:text-blue-400 shadow-xs font-semibold"
                   : "text-slate-600 dark:text-slate-300"
@@ -227,6 +318,48 @@ export function UploadAttachmentModal({
               <ImageIcon className="w-4 h-4" />
               Wound photo
             </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="upload-test-category"
+                className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1"
+              >
+                What test is this?
+              </label>
+              <select
+                id="upload-test-category"
+                value={testCategory}
+                onChange={(e) => setTestCategory(e.target.value as TestCategory)}
+                className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-sm text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+              >
+                {Object.entries(TEST_CATEGORY_META).map(([key, meta]) => (
+                  <option key={key} value={key}>
+                    {meta.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="upload-test-status"
+                className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1"
+              >
+                Test completion status
+              </label>
+              <select
+                id="upload-test-status"
+                value={testStatus}
+                onChange={(e) =>
+                  setTestStatus(e.target.value as "completed" | "recommended")
+                }
+                className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-sm text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+              >
+                <option value="completed">Test Done (Completed)</option>
+                <option value="recommended">Pending / Ordered</option>
+              </select>
+            </div>
           </div>
 
           <div>

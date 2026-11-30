@@ -1,4 +1,4 @@
-import { CaseInboxStatus, Language, VisitStatus } from "./types";
+import { CaseInboxStatus, Language, TestCategory, VisitStatus } from "./types";
 
 export function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -150,6 +150,20 @@ export function parseVitalsChips(vitals?: string): VitalChip[] {
   });
 }
 
+export const TEST_CATEGORY_META: Record<
+  TestCategory,
+  { label: string; short: string }
+> = {
+  diabetes_hba1c: { label: "Diabetes / HbA1c", short: "Diabetes" },
+  blood_cbc: { label: "Blood / CBC", short: "Blood / CBC" },
+  thyroid: { label: "Thyroid Panel (TSH)", short: "Thyroid" },
+  lipid_cardiac: { label: "Lipid / Cardiac", short: "Cardiac" },
+  liver_kidney: { label: "Liver / Kidney (LFT/KFT)", short: "LFT / KFT" },
+  imaging_xray: { label: "Imaging / X-Ray / Scan", short: "Imaging" },
+  wound_photo: { label: "Wound / Clinical Photo", short: "Clinical Photo" },
+  other: { label: "Other Lab Report", short: "Lab Report" },
+};
+
 export const LANG_TAG: Record<Language, string> = {
   en: "EN",
   hi: "HI · हिन्दी",
@@ -193,4 +207,97 @@ export function downloadFollowUpIcs(opts: {
   a.download = `OkDoc-FollowUp-${opts.patientName.replace(/\s+/g, "-")}.ics`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+export function downloadMedicineRemindersIcs(opts: {
+  patientName: string;
+  doctorName: string;
+  slots: {
+    label: string;
+    hour24: number;
+    minute: number;
+    medicines: string[];
+  }[];
+}) {
+  const activeSlots = opts.slots.filter((s) => s.medicines.length > 0);
+  if (activeSlots.length === 0) return;
+
+  const baseDate = new Date();
+  const yyyy = baseDate.getFullYear();
+  const mm = String(baseDate.getMonth() + 1).padStart(2, "0");
+  const dd = String(baseDate.getDate()).padStart(2, "0");
+
+  const events = activeSlots
+    .map((slot, idx) => {
+      const hh = String(slot.hour24).padStart(2, "0");
+      const min = String(slot.minute).padStart(2, "0");
+      const endMin = String((slot.minute + 15) % 60).padStart(2, "0");
+      const endHour =
+        slot.minute + 15 >= 60
+          ? String((slot.hour24 + 1) % 24).padStart(2, "0")
+          : hh;
+      return [
+        "BEGIN:VEVENT",
+        `UID:okdoc-med-${Date.now()}-${idx}@okdoc.app`,
+        `DTSTAMP:${yyyy}${mm}${dd}T000000Z`,
+        `DTSTART:${yyyy}${mm}${dd}T${hh}${min}00`,
+        `DTEND:${yyyy}${mm}${dd}T${endHour}${endMin}00`,
+        "RRULE:FREQ=DAILY;COUNT=14",
+        `SUMMARY:OkDoc ${slot.label} Medicines`,
+        `DESCRIPTION:${slot.medicines.join("; ")} (Prescribed by ${opts.doctorName})`,
+        "BEGIN:VALARM",
+        "ACTION:DISPLAY",
+        "TRIGGER:-PT5M",
+        `DESCRIPTION:Time for your ${slot.label} OkDoc medicines`,
+        "END:VALARM",
+        "END:VEVENT",
+      ].join("\r\n");
+    })
+    .join("\r\n");
+
+  const ics = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//OkDoc//Medicine Reminders//EN",
+    events,
+    "END:VCALENDAR",
+  ].join("\r\n");
+
+  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `OkDoc-Medicine-Reminders-${opts.patientName.replace(/\s+/g, "-")}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Copies text safely without throwing when Clipboard API permissions are restricted.
+ */
+export async function copyTextSafely(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall back to execCommand when Clipboard API write permission is denied
+  }
+  try {
+    const el = document.createElement("textarea");
+    el.value = text;
+    el.setAttribute("readonly", "");
+    el.style.position = "fixed";
+    el.style.left = "-9999px";
+    document.body.appendChild(el);
+    el.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(el);
+    return ok;
+  } catch {
+    return false;
+  }
 }

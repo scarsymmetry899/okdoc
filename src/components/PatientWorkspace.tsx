@@ -30,10 +30,12 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { blobTo16kHzWavBase64 } from "@/lib/audio-recorder";
 import {
+  copyTextSafely,
   formatTimestamp,
   getInitials,
   LANG_TAG,
   parseVitalsChips,
+  TEST_CATEGORY_META,
   VISIT_STATUS_META,
 } from "@/lib/format-utils";
 import { PatientAttachment, PatientCase, VisitNote } from "@/lib/types";
@@ -117,7 +119,7 @@ export function PatientWorkspace({
 
   const handleCopyShareLink = async () => {
     const url = `${window.location.origin}${sharePath}`;
-    await navigator.clipboard.writeText(url);
+    await copyTextSafely(url);
     setLinkCopied(true);
     setTimeout(() => setLinkCopied(false), 2000);
   };
@@ -562,13 +564,25 @@ export function PatientWorkspace({
                           <FileText className="w-5 h-5" />
                         </span>
                       )}
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-                          {att.title}
-                        </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            {att.title}
+                          </p>
+                          {att.testCategory && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-300 shrink-0">
+                              {TEST_CATEGORY_META[att.testCategory].short}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                           {att.summaryTag || att.fileName}
                         </p>
+                        {att.aiInsights && (
+                          <p className="text-[11px] text-[#0041A8] dark:text-blue-300 line-clamp-1 font-medium">
+                            Insight: {att.aiInsights}
+                          </p>
+                        )}
                       </div>
                       <span className="text-[11px] font-semibold px-2 py-1 rounded-lg bg-white dark:bg-slate-800 ring-1 ring-slate-900/6 dark:ring-white/8 text-slate-600 dark:text-slate-300 shrink-0 group-hover:bg-blue-50 group-hover:text-[#0052CC] dark:group-hover:bg-blue-950/70 dark:group-hover:text-blue-300 transition-colors duration-150 inline-flex items-center gap-1">
                         {att.kind === "wound_photo" && (
@@ -880,6 +894,7 @@ export function PatientWorkspace({
         open={uploadOpen}
         onClose={() => setUploadOpen(false)}
         onUpload={onAddAttachment}
+        patientName={patientCase.name}
       />
     </div>
   );

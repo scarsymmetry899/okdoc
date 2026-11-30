@@ -64,12 +64,17 @@ export function createSeedCases(): PatientCase[] {
           mimeType: "image/svg+xml",
           dataUrl: SAMPLE_LAB_RAMESH_SVG,
           uploadedAt: minsAgo(25),
+          testCategory: "diabetes_hba1c",
+          testStatus: "completed",
+          uploadedBy: "patient",
           summaryTag: "HbA1c 8.4% · FBS 164 mg/dL",
           highlights: [
             "HbA1c: 8.4% (High — target <7.0%)",
             "Fasting Glucose: 164 mg/dL",
             "Creatinine: 0.98 mg/dL (Normal)",
           ],
+          aiInsights:
+            "Glycemic control remains elevated (HbA1c 8.4%, FBS 164 mg/dL) with preserved kidney function (Creatinine 0.98 mg/dL), supporting safe oral hypoglycemic intensification.",
         },
         {
           id: "att-ramesh-wound",
@@ -79,7 +84,12 @@ export function createSeedCases(): PatientCase[] {
           mimeType: "image/svg+xml",
           dataUrl: SAMPLE_WOUND_RAMESH_SVG,
           uploadedAt: minsAgo(16),
+          testCategory: "wound_photo",
+          testStatus: "completed",
+          uploadedBy: "patient",
           summaryTag: "Day 5 Photo · Granulation",
+          aiInsights:
+            "Clean granulation tissue visible at ulcer base with no frank purulence; continue saline dressing and off-loading footwear.",
         },
       ],
       messages: [
@@ -288,12 +298,17 @@ export function createSeedCases(): PatientCase[] {
           mimeType: "image/svg+xml",
           dataUrl: SAMPLE_LAB_LAKSHMI_SVG,
           uploadedAt: minsAgo(58),
+          testCategory: "thyroid",
+          testStatus: "completed",
+          uploadedBy: "patient",
           summaryTag: "TSH 7.8 µIU/mL · Hb 11.4",
           highlights: [
             "TSH: 7.8 µIU/mL (Elevated)",
             "Free T4: 1.02 ng/dL (Normal)",
             "WBC: 7,600 /µL (Normal)",
           ],
+          aiInsights:
+            "Mildly elevated TSH (7.8 µIU/mL) with normal Free T4 and normal WBC count points to subclinical hypothyroidism without acute bacterial leukocytosis.",
         },
       ],
       messages: [
@@ -518,12 +533,17 @@ export function createSeedCases(): PatientCase[] {
           mimeType: "image/svg+xml",
           dataUrl: SAMPLE_LAB_ANANYA_SVG,
           uploadedAt: minsAgo(120),
+          testCategory: "blood_cbc",
+          testStatus: "completed",
+          uploadedBy: "patient",
           summaryTag: "Platelets 1,68,000 /µL ↑",
           highlights: [
             "Platelets: 1,68,000 /µL (Recovered)",
             "Hematocrit: 37.4% (Stable)",
             "SGOT/SGPT: Resolving trend",
           ],
+          aiInsights:
+            "Platelet count rebounded cleanly to 1.68 Lakh/µL with stable hematocrit (37.4%) and improving liver transaminases, indicating safe post-dengue recovery.",
         },
       ],
       messages: [

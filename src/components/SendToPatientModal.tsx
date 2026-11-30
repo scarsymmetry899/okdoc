@@ -14,7 +14,7 @@ import {
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatPatientDispatchMessage } from "@/lib/gemini";
-import { formatClockOnly } from "@/lib/format-utils";
+import { copyTextSafely, formatClockOnly } from "@/lib/format-utils";
 import { Language, PatientCase, VisitNote } from "@/lib/types";
 
 export function SendToPatientModal({
@@ -187,7 +187,7 @@ export function SendToPatientModal({
   };
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(previewText);
+    await copyTextSafely(previewText);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
     await logDispatchChannel("copy", "Copy");

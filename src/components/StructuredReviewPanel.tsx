@@ -2,6 +2,7 @@
 
 import {
   AlertTriangle,
+  Bell,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -360,6 +361,48 @@ export function StructuredReviewPanel({
                         />
                       </div>
 
+                      {/* Custom When to Take Slots (Morning / Afternoon / Night) */}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1">
+                          When to take:
+                        </span>
+                        {(
+                          [
+                            { slot: "morning", label: "Morning" },
+                            { slot: "afternoon", label: "Afternoon" },
+                            { slot: "night", label: "Night" },
+                          ] as const
+                        ).map(({ slot, label }) => {
+                          const enabled = med.timing[slot];
+                          return (
+                            <button
+                              key={slot}
+                              type="button"
+                              aria-pressed={enabled}
+                              onClick={() => {
+                                const nextTiming = {
+                                  ...med.timing,
+                                  [slot]: !enabled,
+                                };
+                                const code = `${nextTiming.morning ? 1 : 0}-${nextTiming.afternoon ? 1 : 0}-${nextTiming.night ? 1 : 0}`;
+                                updateMedicine(med.id, {
+                                  frequencyCode:
+                                    code === "0-0-0" ? "SOS" : code,
+                                  timing: nextTiming,
+                                });
+                              }}
+                              className={`btn-tactile min-h-8 px-2.5 rounded-lg text-xs font-semibold border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] ${
+                                enabled
+                                  ? "bg-[#0052CC] border-[#0052CC] text-white"
+                                  : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
                       <div className="flex flex-wrap gap-1.5">
                         {FOOD_OPTIONS.map((opt) => {
                           const active = med.timing.relation === opt.value;
@@ -384,16 +427,34 @@ export function StructuredReviewPanel({
                         })}
                       </div>
 
-                      <input
-                        type="text"
-                        value={med.instructions || ""}
-                        aria-label="Medicine instructions"
-                        placeholder="Instruction (e.g. Wait 45 min before tea)"
-                        onChange={(e) =>
-                          updateMedicine(med.id, { instructions: e.target.value })
-                        }
-                        className="w-full min-h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-sm sm:text-xs text-slate-700 dark:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
-                      />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={med.instructions || ""}
+                          aria-label="Medicine instructions"
+                          placeholder="Instruction (e.g. Wait 45 min before tea)"
+                          onChange={(e) =>
+                            updateMedicine(med.id, { instructions: e.target.value })
+                          }
+                          className="w-full min-h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-sm sm:text-xs text-slate-700 dark:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+                        />
+                        <div className="relative">
+                          <Bell className="w-3.5 h-3.5 text-[#0052CC] dark:text-blue-400 absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="text"
+                            value={med.reminderTimes || ""}
+                            aria-label="Custom reminder times"
+                            placeholder="Reminder e.g. 8:00 AM, 9:00 PM"
+                            onChange={(e) =>
+                              updateMedicine(med.id, {
+                                reminderTimes: e.target.value,
+                                remindersEnabled: Boolean(e.target.value.trim()),
+                              })
+                            }
+                            className="w-full min-h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 ps-8 pe-2.5 text-sm sm:text-xs text-slate-700 dark:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+                          />
+                        </div>
+                      </div>
                     </div>
                   );
                 })}
@@ -402,9 +463,9 @@ export function StructuredReviewPanel({
 
             {/* Follow-up & Consult Timings */}
             <section
-              className={`rounded-2xl bg-white dark:bg-[#101827] p-4 shadow-card space-y-2.5 ${
+              className={`tile-card rounded-2xl p-4 space-y-2.5 ${
                 hasLowConfidence("followUpDate")
-                  ? "ring-2 ring-amber-400"
+                  ? "!ring-2 !ring-amber-400"
                   : ""
               }`}
             >
@@ -440,7 +501,7 @@ export function StructuredReviewPanel({
             </section>
 
             {/* Next Steps & Tests Ordered */}
-            <section className="rounded-2xl bg-white dark:bg-[#101827] p-4 shadow-card space-y-3">
+            <section className="tile-card rounded-2xl p-4 space-y-3">
               <div>
                 <label
                   htmlFor="review-next-steps"
@@ -461,13 +522,47 @@ export function StructuredReviewPanel({
                   className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 p-3 text-base sm:text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                 />
               </div>
-              <div>
+              <div className="space-y-2">
                 <label
                   htmlFor="review-tests"
-                  className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5"
+                  className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
                 >
-                  Tests ordered (one per line)
+                  Tests recommended by doctor (one per line)
                 </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    "HbA1c",
+                    "CBC & Platelets",
+                    "Fasting Blood Sugar",
+                    "Thyroid Profile (TSH)",
+                    "Lipid Profile",
+                    "KFT / Creatinine",
+                  ].map((testLabel) => {
+                    const alreadyAdded = visit.structured.testsOrdered.some(
+                      (t) => t.toLowerCase() === testLabel.toLowerCase()
+                    );
+                    return (
+                      <button
+                        key={testLabel}
+                        type="button"
+                        onClick={() => {
+                          if (alreadyAdded) return;
+                          updateField("testsOrdered", [
+                            ...visit.structured.testsOrdered,
+                            testLabel,
+                          ]);
+                        }}
+                        className={`btn-tactile min-h-7 px-2 rounded-lg text-[11px] font-semibold border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] ${
+                          alreadyAdded
+                            ? "bg-blue-50 dark:bg-blue-950/60 border-[#0052CC]/50 text-[#0052CC] dark:text-blue-300"
+                            : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-blue-50"
+                        }`}
+                      >
+                        {alreadyAdded ? `✓ ${testLabel}` : `+ ${testLabel}`}
+                      </button>
+                    );
+                  })}
+                </div>
                 <textarea
                   id="review-tests"
                   rows={2}

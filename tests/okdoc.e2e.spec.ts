@@ -311,4 +311,206 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
 
     expect(pageErrors).toEqual([]);
   });
+
+  test("6. Full real-world clinical case: report AI insights, custom ailment, customized med/reminders, backend persistence & Patient View", async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (e) => pageErrors.push(e.message));
+
+    await page.goto("/");
+
+    // Step 1: Verify /api/transcribe accepts a valid 0.5s 16kHz WAV base64 audio cleanly
+    const wavBuf = Buffer.alloc(44 + 16000);
+    wavBuf.write("RIFF", 0);
+    wavBuf.writeUInt32LE(36 + 16000, 4);
+    wavBuf.write("WAVE", 8);
+    wavBuf.write("fmt ", 12);
+    wavBuf.writeUInt32LE(16, 16);
+    wavBuf.writeUInt16LE(1, 20);
+    wavBuf.writeUInt16LE(1, 22);
+    wavBuf.writeUInt32LE(16000, 24);
+    wavBuf.writeUInt32LE(32000, 28);
+    wavBuf.writeUInt16LE(2, 32);
+    wavBuf.writeUInt16LE(16, 34);
+    wavBuf.write("data", 36);
+    wavBuf.writeUInt32LE(16000, 40);
+    const transcribeRes = await page.request.post("/api/transcribe", {
+      data: {
+        audioBase64: wavBuf.toString("base64"),
+        mimeType: "audio/wav",
+        patientName: "Arjun Nair",
+      },
+    });
+    expect(transcribeRes.ok()).toBeTruthy();
+
+    // Step 2: Doctor opens a new patient case (Arjun Nair)
+    await page.getByRole("button", { name: /New Patient Case/i }).click();
+    const newDialog = page.getByRole("dialog", { name: /New Patient Case/i });
+    await newDialog.getByPlaceholder(/Suresh Reddy/i).fill("Arjun Nair");
+    await newDialog.getByRole("button", { name: /हिन्दी \(Hindi\)/i }).click();
+    await newDialog.getByRole("button", { name: /Open Case & Dictate/i }).click();
+    await expect(page.getByRole("heading", { name: "Arjun Nair" })).toBeVisible();
+
+    // Step 3: Upload a diagnostic lab report, mark test type & Test Done, and extract AI insights
+    await page.getByRole("button", { name: /Add PDF \/ photo/i }).click();
+    const uploadDialog = page.getByRole("dialog", { name: /Add report or photo/i });
+    await expect(uploadDialog).toBeVisible();
+    await uploadDialog
+      .getByLabel(/What test is this/i)
+      .selectOption("lipid_cardiac");
+    await uploadDialog
+      .getByLabel(/Test completion status/i)
+      .selectOption("completed");
+    await uploadDialog
+      .getByPlaceholder(/CBC & Platelets Report/i)
+      .fill("Lipid Profile & HbA1c Check");
+    await uploadDialog.locator('input[type="file"]').setInputFiles({
+      name: "Lipid_Report_Arjun.svg",
+      mimeType: "image/svg+xml",
+      buffer: Buffer.from(
+        "<svg xmlns='http://www.w3.org/2000/svg'><text>Total Cholesterol 238 mg/dL, LDL 156 mg/dL, HbA1c 6.8%</text></svg>"
+      ),
+    });
+    await uploadDialog.getByRole("button", { name: /Attach file/i }).click();
+    await expect(uploadDialog).toBeHidden();
+    await expect(
+      page
+        .getByLabel("Reports and Photos")
+        .getByRole("button", { name: /Lipid Profile & HbA1c Check/i })
+    ).toBeVisible();
+    await expect(
+      page.getByLabel("Reports and Photos").getByText(/Insight:/i)
+    ).toBeVisible();
+
+    // Step 4: Record Consultation for non-seed ailment (Hypertension + Gastritis) and structure directly
+    await page
+      .getByRole("button", { name: /Record Consultation/i })
+      .first()
+      .click();
+    const consultDialog = page.getByRole("dialog", {
+      name: /Record In-Person Consultation/i,
+    });
+    await consultDialog
+      .getByLabel(/Vitals/i)
+      .fill("BP 148/92 mmHg · Temp 98.4°F · SpO2 98%");
+    await consultDialog
+      .getByLabel(/Allergies/i)
+      .fill("Sulfa allergy");
+    await consultDialog
+      .getByLabel(/Intake Brief for Doctor/i)
+      .fill("Morning BP elevated 148/92 with post-meal acidity.");
+    await consultDialog
+      .getByLabel(/Live Consultation Transcript/i)
+      .fill(
+        "Patient Arjun Nair has Essential Hypertension with BP 148/92 and acute gastritis. Start Tab. Telmisartan 40 mg 1-0-0 morning after food for 30 days and Cap. Pantoprazole 40 mg 1-0-0 before breakfast for 14 days. Order Lipid Profile and KFT. Follow up after 2 weeks."
+      );
+    await consultDialog
+      .getByRole("button", { name: /Save & Structure Assessment/i })
+      .click();
+
+    // Step 5: Verify Diagnosis, customize medication name, timing slots, reminder time & recommended tests
+    const reviewPanel = page.getByLabel("AI Structured Review");
+    await expect(reviewPanel).toBeVisible();
+    await expect(
+      reviewPanel.getByLabel(/Diagnosis \/ Clinical Impression/i)
+    ).toHaveValue(/Hypertension/i, { timeout: 25000 });
+
+    await reviewPanel
+      .getByLabel("Medicine name")
+      .first()
+      .fill("Tab. Telma 40 mg (Custom)");
+    await reviewPanel.getByRole("button", { name: "Night" }).first().click();
+    await reviewPanel
+      .getByLabel("Custom reminder times")
+      .first()
+      .fill("8:00 AM, 9:00 PM");
+    await reviewPanel.getByRole("button", { name: "+ HbA1c" }).click();
+
+    await reviewPanel.getByRole("button", { name: "Approve & send" }).click();
+    const sendModal = page.getByRole("dialog", {
+      name: /Send Care Summary to Patient/i,
+    });
+    await expect(sendModal).toBeVisible();
+    await sendModal.getByRole("button", { name: "Copy" }).click();
+    await sendModal.getByRole("button", { name: "Close send modal" }).click();
+
+    // Step 6: Verify Backend Persistence via reload + API inspection
+    await page.reload();
+    await page.getByRole("button", { name: /Arjun Nair/i }).first().click();
+    await expect(page.getByText("148/92 mmHg", { exact: true })).toBeVisible();
+    await expect(page.getByText("Sulfa allergy", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Recorded Consult/i).first()).toBeVisible();
+    await expect(page.getByText("Tab. Telma 40 mg (Custom)")).toBeVisible();
+
+    // Open Patient Care View and verify localized views, medicine reminders, and tests tracker
+    const casesRes = await page.request.get("/api/cases");
+    const casesJson = await casesRes.json();
+    const arjunCase = casesJson.cases.find(
+      (c: { name: string }) => c.name === "Arjun Nair"
+    );
+    expect(arjunCase).toBeTruthy();
+    expect(arjunCase.attachments[0].aiInsights).toBeTruthy();
+    expect(arjunCase.attachments[0].testStatus).toBe("completed");
+    expect(arjunCase.consultationSessions.length).toBeGreaterThan(0);
+
+    await page.goto(`/patient/${arjunCase.shareToken}`);
+    await page.getByRole("button", { name: "English" }).click();
+    await expect(page.getByText("Tab. Telma 40 mg (Custom)").first()).toBeVisible();
+    await expect(page.getByText("8:00 AM, 9:00 PM").first()).toBeVisible();
+    await expect(
+      page.getByText("Tests recommended by doctor")
+    ).toBeVisible();
+    await expect(page.getByText("Recommended by Doctor").first()).toBeVisible();
+    await expect(page.getByText("Test Done").first()).toBeVisible();
+
+    // Switch to Hindi & Telugu on patient view
+    await page.getByRole("button", { name: "हिन्दी" }).click();
+    await expect(page.getByText("आपकी दवाइयों का समय")).toBeVisible();
+    await page.getByRole("button", { name: "తెలుగు" }).click();
+    await expect(page.getByText("మీ మందుల సమయ పట్టిక")).toBeVisible();
+
+    // Trigger Set Medicine Reminders & verify confirmation UI
+    await page.getByRole("button", { name: "English" }).click();
+    await page.getByRole("button", { name: /Set Medicine Reminders/i }).click();
+    await expect(
+      page.getByText(/Reminders added to calendar!/i)
+    ).toBeVisible();
+
+    // Patient uploads a completed follow-up test report from Patient Care View
+    await page
+      .getByRole("button", { name: /Upload Completed Test Report/i })
+      .click();
+    const patientUpload = page.getByRole("dialog", {
+      name: /Add report or photo/i,
+    });
+    await patientUpload
+      .getByLabel(/What test is this/i)
+      .selectOption("diabetes_hba1c");
+    await patientUpload
+      .getByPlaceholder(/CBC & Platelets Report/i)
+      .fill("Follow-up HbA1c Test");
+    await patientUpload.locator('input[type="file"]').setInputFiles({
+      name: "HbA1c_Patient_Upload.svg",
+      mimeType: "image/svg+xml",
+      buffer: Buffer.from(
+        "<svg xmlns='http://www.w3.org/2000/svg'><text>HbA1c 6.9%, Fasting Glucose 118 mg/dL</text></svg>"
+      ),
+    });
+    await patientUpload.getByRole("button", { name: /Attach file/i }).click();
+    await expect(patientUpload).toBeHidden();
+    await expect(page.getByText("Follow-up HbA1c Test").first()).toBeVisible();
+
+    // Verify patient upload + AI insight reached doctor backend cleanly
+    const verifyRes = await page.request.get("/api/cases");
+    const verifyJson = await verifyRes.json();
+    const updatedArjun = verifyJson.cases.find(
+      (c: { name: string }) => c.name === "Arjun Nair"
+    );
+    expect(updatedArjun.attachments.length).toBe(2);
+    expect(updatedArjun.attachments[0].uploadedBy).toBe("patient");
+    expect(updatedArjun.attachments[0].aiInsights).toBeTruthy();
+
+    expect(pageErrors).toEqual([]);
+  });
 });

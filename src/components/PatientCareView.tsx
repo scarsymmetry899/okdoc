@@ -1,14 +1,17 @@
 "use client";
 
 import {
+  Bell,
   CalendarPlus,
   CheckCircle2,
   CloudSun,
   FileText,
+  FlaskConical,
   Mic,
   MicOff,
   Moon,
   Phone,
+  Plus,
   Printer,
   Send,
   ShieldAlert,
@@ -21,7 +24,9 @@ import { useMemo, useRef, useState } from "react";
 import { blobTo16kHzWavBase64 } from "@/lib/audio-recorder";
 import {
   downloadFollowUpIcs,
+  downloadMedicineRemindersIcs,
   formatTimestamp,
+  TEST_CATEGORY_META,
   VISIT_STATUS_META,
 } from "@/lib/format-utils";
 import {
@@ -32,7 +37,10 @@ import {
   PatientCase,
   PatientMessage,
 } from "@/lib/types";
-import { AttachmentPreviewModal } from "./AttachmentModal";
+import {
+  AttachmentPreviewModal,
+  UploadAttachmentModal,
+} from "./AttachmentModal";
 import { ThemeToggle } from "./ThemeToggle";
 
 const UI_STRINGS: Record<
@@ -170,6 +178,11 @@ export function PatientCareView({
   const [speaking, setSpeaking] = useState(false);
   const [previewAttachment, setPreviewAttachment] =
     useState<PatientAttachment | null>(null);
+  const [attachments, setAttachments] = useState<PatientAttachment[]>(
+    patientCase.attachments
+  );
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [remindersSaved, setRemindersSaved] = useState(false);
   const [messages, setMessages] = useState<PatientMessage[]>(
     patientCase.messages
   );
@@ -218,6 +231,62 @@ export function PatientCareView({
     }
     return groups;
   }, [summary]);
+
+  const handleSetMedicineReminders = () => {
+    downloadMedicineRemindersIcs({
+      patientName: patientCase.name,
+      doctorName: patientCase.doctorName,
+      slots: [
+        {
+          label: "Morning",
+          hour24: 8,
+          minute: 0,
+          medicines: groupedMedicines.morning.map(
+            (m) => `${m.name} (${m.dose}) · ${m.relationText}`
+          ),
+        },
+        {
+          label: "Afternoon",
+          hour24: 13,
+          minute: 30,
+          medicines: groupedMedicines.afternoon.map(
+            (m) => `${m.name} (${m.dose}) · ${m.relationText}`
+          ),
+        },
+        {
+          label: "Night",
+          hour24: 21,
+          minute: 0,
+          medicines: groupedMedicines.night.map(
+            (m) => `${m.name} (${m.dose}) · ${m.relationText}`
+          ),
+        },
+      ],
+    });
+    setRemindersSaved(true);
+    setTimeout(() => setRemindersSaved(false), 5000);
+  };
+
+  const handlePatientUploadReport = async (att: PatientAttachment) => {
+    const res = await fetch(`/api/share/${patientCase.shareToken}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "upload_report",
+        attachment: att,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Upload failed");
+    if (data.patientCase?.attachments) {
+      setAttachments(data.patientCase.attachments);
+    } else {
+      setAttachments((prev) => [att, ...prev]);
+    }
+    if (data.patientCase?.messages) {
+      setMessages(data.patientCase.messages);
+    }
+  };
 
   const handleListen = () => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -525,9 +594,23 @@ export function PatientCareView({
 
             {/* Medicine Schedule Grouped Morning / Afternoon / Night */}
             <section className="tile-card rounded-2xl p-5 sm:p-6 space-y-4">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
-                {t.medicineSchedule}
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
+                  {t.medicineSchedule}
+                </h2>
+                <button
+                  type="button"
+                  onClick={handleSetMedicineReminders}
+                  className="no-print btn-tactile min-h-10 px-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-950 text-[#0041A8] dark:text-blue-300 ring-1 ring-blue-200/80 dark:ring-blue-800/50 text-xs font-bold inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+                >
+                  <Bell className="w-3.5 h-3.5" />
+                  <span>
+                    {remindersSaved
+                      ? "Reminders added to calendar!"
+                      : "Set Medicine Reminders"}
+                  </span>
+                </button>
+              </div>
 
               <div className="space-y-4">
                 {(
@@ -535,6 +618,7 @@ export function PatientCareView({
                     {
                       key: "morning",
                       title: t.morning,
+                      defaultTime: "8:00 AM",
                       items: groupedMedicines.morning,
                       icon: <Sun className="w-4 h-4 text-amber-600" />,
                       iconBg: "bg-white dark:bg-amber-950/80 ring-1 ring-amber-200/80 dark:ring-amber-800/60",
@@ -543,6 +627,7 @@ export function PatientCareView({
                     {
                       key: "afternoon",
                       title: t.afternoon,
+                      defaultTime: "1:30 PM",
                       items: groupedMedicines.afternoon,
                       icon: <CloudSun className="w-4 h-4 text-orange-600" />,
                       iconBg: "bg-white dark:bg-orange-950/80 ring-1 ring-orange-200/80 dark:ring-orange-800/60",
@@ -551,6 +636,7 @@ export function PatientCareView({
                     {
                       key: "night",
                       title: t.night,
+                      defaultTime: "9:00 PM",
                       items: groupedMedicines.night,
                       icon: <Moon className="w-4 h-4 text-[#0052CC] dark:text-blue-400" />,
                       iconBg: "bg-white dark:bg-blue-950/80 ring-1 ring-blue-200/80 dark:ring-blue-800/60",
@@ -559,6 +645,7 @@ export function PatientCareView({
                     {
                       key: "sos",
                       title: t.asNeeded,
+                      defaultTime: "When needed",
                       items: groupedMedicines.sos,
                       icon: <Stethoscope className="w-4 h-4 text-[#0052CC] dark:text-blue-400" />,
                       iconBg: "bg-white dark:bg-slate-800 ring-1 ring-slate-200 dark:ring-slate-700",
@@ -572,11 +659,16 @@ export function PatientCareView({
                       key={grp.key}
                       className={`rounded-2xl p-4 space-y-3 ${grp.bg}`}
                     >
-                      <div className="flex items-center gap-2.5 font-bold text-base text-slate-900 dark:text-slate-50">
-                        <span className={`h-8 w-8 rounded-xl inline-flex items-center justify-center shadow-xs ${grp.iconBg}`}>
-                          {grp.icon}
+                      <div className="flex items-center justify-between gap-2 font-bold text-base text-slate-900 dark:text-slate-50">
+                        <div className="flex items-center gap-2.5">
+                          <span className={`h-8 w-8 rounded-xl inline-flex items-center justify-center shadow-xs ${grp.iconBg}`}>
+                            {grp.icon}
+                          </span>
+                          <span>{grp.title}</span>
+                        </div>
+                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                          {grp.defaultTime}
                         </span>
-                        <span>{grp.title}</span>
                       </div>
                       <div className="space-y-2.5">
                         {grp.items.map((m, idx) => (
@@ -588,9 +680,16 @@ export function PatientCareView({
                               <span className="text-base font-bold text-slate-900 dark:text-slate-50">
                                 {m.name}
                               </span>
-                              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 dark:bg-blue-950/60 text-[#0041A8] dark:text-blue-300 ring-1 ring-blue-200/70 dark:ring-blue-800/50 tabular-nums">
-                                {m.dose} · {m.durationText}
-                              </span>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {m.reminderTimes && (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 ring-1 ring-amber-200/80 tabular-nums">
+                                    <Bell className="w-3 h-3" /> {m.reminderTimes}
+                                  </span>
+                                )}
+                                <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 dark:bg-blue-950/60 text-[#0041A8] dark:text-blue-300 ring-1 ring-blue-200/70 dark:ring-blue-800/50 tabular-nums">
+                                  {m.dose} · {m.durationText}
+                                </span>
+                              </div>
                             </div>
                             <p className="text-sm font-medium text-slate-600 dark:text-slate-300 mt-1.5">
                               {m.relationText}
@@ -641,19 +740,53 @@ export function PatientCareView({
           </>
         )}
 
-        {/* My Records */}
+        {/* My Records & Test Tracker */}
         <section className="tile-card rounded-2xl p-5 sm:p-6 space-y-4">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
-            {t.myRecords}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
+              {t.myRecords}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setUploadOpen(true)}
+              className="no-print btn-tactile min-h-10 px-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-950 text-[#0041A8] dark:text-blue-300 ring-1 ring-blue-200/80 dark:ring-blue-800/50 text-xs font-bold inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Upload Completed Test Report</span>
+            </button>
+          </div>
 
-          {patientCase.attachments.length > 0 && (
+          {latestVisit && latestVisit.structured.testsOrdered.length > 0 && (
+            <div className="space-y-2.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#0052CC] dark:text-blue-400 flex items-center gap-1.5">
+                <FlaskConical className="w-3.5 h-3.5" />
+                Tests recommended by doctor
+              </p>
+              <div className="space-y-2">
+                {latestVisit.structured.testsOrdered.map((testName, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-xl bg-[#F4F8FF] dark:bg-blue-950/35 ring-1 ring-blue-200/70 dark:ring-blue-800/50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      {testName}
+                    </span>
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 text-[#0052CC] dark:text-blue-300 ring-1 ring-blue-200/80 dark:ring-blue-800/50">
+                      Recommended by Doctor
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {attachments.length > 0 && (
             <div className="space-y-2.5">
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 {t.reportsPhotos}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {patientCase.attachments.map((att) => (
+                {attachments.map((att) => (
                   <button
                     key={att.id}
                     type="button"
@@ -665,23 +798,40 @@ export function PatientCareView({
                       <img
                         src={att.dataUrl}
                         alt={att.title}
-                        className="h-11 w-11 rounded-xl object-cover ring-1 ring-black/10 dark:ring-white/10 shrink-0"
+                        className="h-11 w-11 rounded-xl object-cover ring-1 ring-[oklch(0_0_0_/_0.1)] dark:ring-[oklch(1_0_0_/_0.1)] shrink-0"
                       />
                     ) : (
                       <span className="h-11 w-11 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-400 ring-1 ring-blue-200/60 dark:ring-blue-800/40 flex items-center justify-center shrink-0">
                         <FileText className="w-5 h-5" />
                       </span>
                     )}
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-                        {att.title}
-                      </p>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {att.title}
+                        </p>
+                        {att.testStatus === "completed" && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                            Test Done
+                          </span>
+                        )}
+                        {att.testCategory && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-300">
+                            {TEST_CATEGORY_META[att.testCategory].short}
+                          </span>
+                        )}
+                      </div>
                       <p
                         suppressHydrationWarning
-                        className="text-xs text-slate-500 truncate mt-0.5"
+                        className="text-xs text-slate-500 truncate"
                       >
                         {att.summaryTag || formatTimestamp(att.uploadedAt)}
                       </p>
+                      {att.aiInsights && (
+                        <p className="text-[11px] text-[#0041A8] dark:text-blue-300 line-clamp-1 font-medium">
+                          {att.aiInsights}
+                        </p>
+                      )}
                     </div>
                   </button>
                 ))}
@@ -869,6 +1019,13 @@ export function PatientCareView({
       <AttachmentPreviewModal
         attachment={previewAttachment}
         onClose={() => setPreviewAttachment(null)}
+      />
+      <UploadAttachmentModal
+        open={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        onUpload={handlePatientUploadReport}
+        uploadedBy="patient"
+        patientName={patientCase.name}
       />
     </div>
   );
