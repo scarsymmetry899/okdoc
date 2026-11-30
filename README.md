@@ -170,3 +170,12 @@ src/
     ├── store.ts                # MongoDB Atlas + local JSON/in-memory store
     └── types.ts                # Shared TypeScript interfaces
 ```
+
+---
+
+## Known issues (pending fixes)
+
+- Login rate limiting (5 failed attempts / 15 minutes) is not yet enforced on the production deployment.
+- Relative follow-ups such as "Review in 72 hours" export the correct date in the calendar file, but default to 10:00 AM instead of the visit time.
+- After a revised note is itself approved, a later save can create a duplicate draft.
+- On the Hindi and Telugu patient pages, medicine and test names, report titles, and AI notes are still shown in English.
