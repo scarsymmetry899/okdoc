@@ -10,23 +10,30 @@ import {
   Edit3,
   ExternalLink,
   FileText,
+  HeartPulse,
   Image as ImageIcon,
   Link2,
   Mic,
   MicOff,
   Phone,
   Plus,
+  Scale,
   Send,
+  ShieldAlert,
   Sparkles,
   Stethoscope,
+  Thermometer,
+  Wind,
+  X,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { blobTo16kHzWavBase64 } from "@/lib/audio-recorder";
 import {
   formatTimestamp,
   getInitials,
   LANG_TAG,
+  parseVitalsChips,
   VISIT_STATUS_META,
 } from "@/lib/format-utils";
 import { PatientAttachment, PatientCase, VisitNote } from "@/lib/types";
@@ -64,7 +71,21 @@ export function PatientWorkspace({
     useState<PatientAttachment | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [showGuide, setShowGuide] = useState(true);
   const [isTypingActive, setIsTypingActive] = useState(false);
+
+  const vitalChips = useMemo(
+    () => parseVitalsChips(patientCase.patientBrief?.vitalsSummary),
+    [patientCase.patientBrief?.vitalsSummary]
+  );
+
+  const renderVitalIcon = (kind: string) => {
+    if (kind === "bp") return <HeartPulse className="w-3.5 h-3.5 text-[#0052CC] dark:text-blue-400" />;
+    if (kind === "temp") return <Thermometer className="w-3.5 h-3.5 text-amber-600" />;
+    if (kind === "spo2") return <Wind className="w-3.5 h-3.5 text-emerald-600" />;
+    if (kind === "weight") return <Scale className="w-3.5 h-3.5 text-slate-500" />;
+    return <Activity className="w-3.5 h-3.5 text-[#0052CC]" />;
+  };
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
@@ -183,10 +204,10 @@ export function PatientWorkspace({
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full min-w-0 bg-[#F8FAFC] dark:bg-[#090E17]">
+    <div className="flex-1 flex flex-col h-full min-w-0 bg-[#F1F5F9] dark:bg-[#090E17]">
       {/* Sticky Patient Header */}
       <header className="sticky top-0 z-20 bg-white/95 dark:bg-[#101827]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-4 sm:px-6 py-3">
-        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -266,229 +287,301 @@ export function PatientWorkspace({
         </div>
       </header>
 
-      {/* Scrollable Timeline */}
-      <div className="flex-1 overflow-y-auto okdoc-scroll px-4 sm:px-6 pt-5 pb-12">
-        <div className="max-w-4xl mx-auto space-y-5">
-          {/* Patient Pre-Consult Brief & Recorded Consultation Assessment */}
-          {(patientCase.patientBrief ||
-            (patientCase.consultationSessions &&
-              patientCase.consultationSessions.length > 0)) && (
-            <section
-              aria-label="Patient Intake Brief and Consultation Assessment"
-              className="tile-card rounded-2xl p-4 sm:p-5 space-y-3"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="h-7 w-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-400 inline-flex items-center justify-center">
-                    <Activity className="w-4 h-4" />
+      {/* Scrollable Workspace Canvas */}
+      <div className="flex-1 overflow-y-auto okdoc-scroll px-4 sm:px-6 pt-4 pb-12">
+        <div className="max-w-5xl mx-auto space-y-5">
+          {/* Guided Clinical Flow Bar (plain-English clarity, dismissible) */}
+          {showGuide && (
+            <div className="rounded-2xl bg-gradient-to-r from-[#EFF6FF] via-white to-[#EFF6FF] dark:from-blue-950/40 dark:via-[#101827] dark:to-blue-950/30 ring-1 ring-[#0052CC]/15 dark:ring-blue-500/20 px-4 py-2.5 flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#0041A8] dark:text-blue-300">
+                  <span className="h-5 w-5 rounded-full bg-[#0052CC] text-white text-[10px] font-bold inline-flex items-center justify-center">
+                    1
                   </span>
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                    Patient Brief &amp; Assessment Intake
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={onStartConsultation}
-                  className="btn-tactile min-h-9 px-3 rounded-lg bg-slate-100/90 dark:bg-slate-800 text-xs font-semibold text-[#0052CC] dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
-                >
-                  Update brief / record consult
-                </button>
+                  Review vitals &amp; reports
+                </span>
+                <span className="text-slate-300 dark:text-slate-600 hidden sm:inline">→</span>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
+                  <span className="h-5 w-5 rounded-full bg-blue-100 dark:bg-blue-900/60 text-[#0052CC] dark:text-blue-300 text-[10px] font-bold inline-flex items-center justify-center">
+                    2
+                  </span>
+                  Record consult or speak with Wispr Flow
+                </span>
+                <span className="text-slate-300 dark:text-slate-600 hidden sm:inline">→</span>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
+                  <span className="h-5 w-5 rounded-full bg-blue-100 dark:bg-blue-900/60 text-[#0052CC] dark:text-blue-300 text-[10px] font-bold inline-flex items-center justify-center">
+                    3
+                  </span>
+                  Send clear EN / हिन्दी / తెలుగు care plan
+                </span>
               </div>
+              <button
+                type="button"
+                onClick={() => setShowGuide(false)}
+                aria-label="Dismiss workflow guide"
+                className="btn-tactile min-h-8 min-w-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-white/80 dark:hover:bg-slate-800 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
 
-              {patientCase.patientBrief && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {patientCase.patientBrief.vitalsSummary && (
-                    <div className="rounded-xl bg-[#F8FAFC] dark:bg-slate-900/70 ring-1 ring-slate-900/5 dark:ring-white/5 px-3 py-2.5">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                        Vitals
-                      </p>
-                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 mt-0.5 tabular-nums">
-                        {patientCase.patientBrief.vitalsSummary}
-                      </p>
+          {/* Asymmetric Bento Overview Row: Context + Vitals (7 cols) | Reports & Photos (5 cols) */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+            <div className="xl:col-span-7 space-y-4">
+              {/* Patient Pre-Consult Brief & Recorded Consultation Assessment */}
+              {(patientCase.patientBrief ||
+                (patientCase.consultationSessions &&
+                  patientCase.consultationSessions.length > 0)) && (
+                <section
+                  aria-label="Patient Intake Brief and Consultation Assessment"
+                  className="tile-card rounded-2xl p-4 sm:p-5 space-y-3.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="h-7 w-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-400 inline-flex items-center justify-center">
+                        <Activity className="w-4 h-4" />
+                      </span>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                        Patient Brief &amp; Assessment Intake
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onStartConsultation}
+                      className="btn-tactile min-h-9 px-3 rounded-lg bg-blue-50/90 dark:bg-blue-950/50 text-xs font-semibold text-[#0052CC] dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+                    >
+                      Update brief / record
+                    </button>
+                  </div>
+
+                  {patientCase.patientBrief && (
+                    <div className="space-y-2.5">
+                      {(vitalChips.length > 0 ||
+                        patientCase.patientBrief.allergies) && (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {vitalChips.map((chip, idx) => (
+                            <div
+                              key={idx}
+                              className="rounded-xl bg-[#F8FAFC] dark:bg-slate-900/75 ring-1 ring-slate-900/6 dark:ring-white/6 px-3 py-2"
+                            >
+                              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                {renderVitalIcon(chip.kind)}
+                                <span>{chip.label}</span>
+                              </div>
+                              <p className="text-xs font-bold text-slate-900 dark:text-slate-100 mt-0.5 tabular-nums truncate">
+                                {chip.value}
+                              </p>
+                            </div>
+                          ))}
+
+                          {patientCase.patientBrief.allergies && (
+                            <div className="col-span-2 sm:col-span-1 rounded-xl bg-amber-50/60 dark:bg-amber-950/25 ring-1 ring-amber-200/70 dark:ring-amber-800/40 px-3 py-2">
+                              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                                <ShieldAlert className="w-3.5 h-3.5" />
+                                <span>Allergies</span>
+                              </div>
+                              <p className="text-xs font-semibold text-amber-950 dark:text-amber-100 mt-0.5 truncate">
+                                {patientCase.patientBrief.allergies}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {patientCase.patientBrief.vitalsSummary &&
+                        vitalChips.length === 0 && (
+                          <div className="rounded-xl bg-[#F8FAFC] dark:bg-slate-900/70 ring-1 ring-slate-900/5 dark:ring-white/5 px-3 py-2">
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                              Vitals
+                            </p>
+                            <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 mt-0.5 tabular-nums">
+                              {patientCase.patientBrief.vitalsSummary}
+                            </p>
+                          </div>
+                        )}
+
+                      {patientCase.patientBrief.chiefComplaintBrief && (
+                        <div className="rounded-xl bg-[#F4F8FF] dark:bg-blue-950/30 ring-1 ring-blue-200/60 dark:ring-blue-900/40 px-3.5 py-2.5">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-[#0052CC] dark:text-blue-400">
+                            Queue Intake Brief
+                          </p>
+                          <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 mt-0.5 leading-relaxed max-w-[65ch]">
+                            {patientCase.patientBrief.chiefComplaintBrief}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   )}
-                  {patientCase.patientBrief.allergies && (
-                    <div className="rounded-xl bg-[#F8FAFC] dark:bg-slate-900/70 ring-1 ring-slate-900/5 dark:ring-white/5 px-3 py-2.5">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                        Allergies / Cautions
-                      </p>
-                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 mt-0.5">
-                        {patientCase.patientBrief.allergies}
-                      </p>
-                    </div>
-                  )}
-                  {patientCase.patientBrief.chiefComplaintBrief && (
-                    <div className="sm:col-span-2 rounded-xl bg-[#F4F8FF] dark:bg-blue-950/30 ring-1 ring-blue-200/60 dark:ring-blue-900/40 px-3 py-2.5">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0052CC] dark:text-blue-400">
-                        Queue Intake Brief
-                      </p>
-                      <p className="text-xs text-slate-700 dark:text-slate-200 mt-0.5 leading-relaxed max-w-[65ch]">
-                        {patientCase.patientBrief.chiefComplaintBrief}
-                      </p>
-                    </div>
-                  )}
-                </div>
+
+                  {patientCase.consultationSessions &&
+                    patientCase.consultationSessions.length > 0 && (
+                      <div className="space-y-2 pt-1">
+                        {patientCase.consultationSessions.slice(0, 2).map((cs) => (
+                          <div
+                            key={cs.id}
+                            className="rounded-xl bg-[#F4F8FF] dark:bg-blue-950/35 ring-1 ring-[#0052CC]/25 p-3.5 space-y-2"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#0052CC] text-white text-[11px] font-semibold tabular-nums">
+                                Recorded Consult · {cs.durationSec}s
+                              </span>
+                              <span
+                                suppressHydrationWarning
+                                className="text-[11px] text-slate-500 tabular-nums"
+                              >
+                                {formatTimestamp(cs.completedAt)}
+                              </span>
+                            </div>
+                            {cs.audioDataUrl && (
+                              <audio
+                                controls
+                                preload="metadata"
+                                src={cs.audioDataUrl}
+                                className="w-full h-9"
+                                aria-label={`Replay recorded consultation for ${patientCase.name}`}
+                              />
+                            )}
+                            <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed max-w-[65ch]">
+                              {cs.transcript}
+                            </p>
+                            {cs.attachedReportTitles.length > 0 && (
+                              <p className="text-[11px] text-[#0041A8] dark:text-blue-300 font-medium">
+                                Reports ready: {cs.attachedReportTitles.join(" · ")}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                </section>
               )}
 
-              {patientCase.consultationSessions &&
-                patientCase.consultationSessions.length > 0 && (
-                  <div className="space-y-2 pt-1">
-                    {patientCase.consultationSessions.slice(0, 2).map((cs) => (
+              {/* Patient Messages & Voice Recordings */}
+              {patientCase.messages.length > 0 && (
+                <section aria-label="Patient messages" className="tile-card rounded-2xl p-4 sm:p-5 space-y-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    From patient
+                  </h3>
+                  <div className="space-y-3">
+                    {patientCase.messages.map((msg) => (
                       <div
-                        key={cs.id}
-                        className="rounded-xl bg-[#F4F8FF] dark:bg-blue-950/35 ring-1 ring-[#0052CC]/25 p-3 space-y-2"
+                        key={msg.id}
+                        className="rounded-xl bg-[#F8FAFC] dark:bg-slate-900/70 ring-1 ring-slate-900/5 dark:ring-white/6 p-3.5 space-y-2.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#0052CC] text-white text-[11px] font-semibold tabular-nums">
-                            Recorded Consult · {cs.durationSec}s
-                          </span>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="h-6 w-6 rounded-lg bg-[#0052CC] text-white text-[10px] font-bold inline-flex items-center justify-center">
+                              {getInitials(patientCase.name)}
+                            </span>
+                            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {patientCase.name}
+                            </span>
+                            {msg.audioDataUrl && (
+                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 ring-1 ring-amber-200/80 dark:bg-amber-950/60 dark:text-amber-200 dark:ring-amber-800/70 tabular-nums">
+                                Voice note
+                                {msg.durationSec ? ` · ${msg.durationSec}s` : ""}
+                              </span>
+                            )}
+                          </div>
                           <span
                             suppressHydrationWarning
-                            className="text-[11px] text-slate-500 tabular-nums"
+                            className="text-xs text-slate-400 tabular-nums"
                           >
-                            {formatTimestamp(cs.completedAt)}
+                            {formatTimestamp(msg.sentAt)}
                           </span>
                         </div>
-                        {cs.audioDataUrl && (
-                          <audio
-                            controls
-                            preload="metadata"
-                            src={cs.audioDataUrl}
-                            className="w-full h-9"
-                            aria-label={`Replay recorded consultation for ${patientCase.name}`}
-                          />
+
+                        {msg.audioDataUrl && (
+                          <div className="rounded-xl bg-[#F4F8FF] dark:bg-blue-950/35 ring-1 ring-blue-200/60 dark:ring-blue-900/50 p-2">
+                            <audio
+                              controls
+                              preload="metadata"
+                              src={msg.audioDataUrl}
+                              className="w-full h-10"
+                              aria-label={`Replay voice problem from ${patientCase.name}`}
+                            />
+                          </div>
                         )}
-                        <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed max-w-[65ch]">
-                          {cs.transcript}
+
+                        <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed text-pretty max-w-[65ch]">
+                          {msg.text}
                         </p>
-                        {cs.attachedReportTitles.length > 0 && (
-                          <p className="text-[11px] text-[#0041A8] dark:text-blue-300 font-medium">
-                            Reports ready: {cs.attachedReportTitles.join(" · ")}
-                          </p>
-                        )}
                       </div>
                     ))}
                   </div>
-                )}
-            </section>
-          )}
-
-          {/* Modern Bento Records & Photos Tiles */}
-          <section aria-label="Reports and Photos" className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Records &amp; photos ({patientCase.attachments.length})
-              </h3>
-              <button
-                type="button"
-                onClick={() => setUploadOpen(true)}
-                className="btn-tactile min-h-10 sm:min-h-9 px-3 rounded-xl text-xs font-semibold text-[#0052CC] dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
-              >
-                <Plus className="w-3.5 h-3.5" /> Add PDF / photo
-              </button>
+                </section>
+              )}
             </div>
 
-            {patientCase.attachments.length === 0 ? (
-              <div className="tile-card rounded-2xl p-4 text-sm text-slate-500 dark:text-slate-400">
-                No lab PDFs or wound photos attached yet.
+            {/* Right Bento Column: Test Reports & Photos Deck */}
+            <section
+              aria-label="Reports and Photos"
+              className="xl:col-span-5 tile-card rounded-2xl p-4 sm:p-5 space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                  Records &amp; photos ({patientCase.attachments.length})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setUploadOpen(true)}
+                  className="btn-tactile min-h-9 px-2.5 rounded-lg text-xs font-semibold text-[#0052CC] dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add PDF / photo
+                </button>
               </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {patientCase.attachments.map((att, idx) => (
-                  <button
-                    key={att.id}
-                    type="button"
-                    style={{ "--stagger": idx } as React.CSSProperties}
-                    onClick={() => setPreviewAttachment(att)}
-                    className="group animate-tile-stagger tile-card tile-interactive min-h-14 text-left rounded-2xl p-3 flex items-center gap-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
-                  >
-                    {att.kind === "wound_photo" ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={att.dataUrl}
-                        alt={att.title}
-                        className="h-12 w-12 rounded-xl object-cover ring-1 ring-[oklch(0_0_0_/_0.1)] dark:ring-[oklch(1_0_0_/_0.1)] shrink-0"
-                      />
-                    ) : (
-                      <span className="h-12 w-12 rounded-xl bg-gradient-to-br from-blue-50 to-blue-100/80 dark:from-blue-950/70 dark:to-blue-900/40 text-[#0052CC] dark:text-blue-400 ring-1 ring-blue-200/70 dark:ring-blue-800/40 flex items-center justify-center shrink-0">
-                        <FileText className="w-5 h-5" />
-                      </span>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-                        {att.title}
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                        {att.summaryTag || att.fileName}
-                      </p>
-                    </div>
-                    <span className="text-[11px] font-semibold px-2 py-1 rounded-lg bg-slate-100/90 dark:bg-slate-800 text-slate-500 dark:text-slate-300 shrink-0 group-hover:bg-blue-50 group-hover:text-[#0052CC] dark:group-hover:bg-blue-950/70 dark:group-hover:text-blue-300 transition-colors duration-150 inline-flex items-center gap-1">
-                      {att.kind === "wound_photo" && (
-                        <ImageIcon className="w-3 h-3" />
-                      )}
-                      View
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
 
-          {/* Patient Messages & Voice Recordings */}
-          {patientCase.messages.length > 0 && (
-            <section aria-label="Patient messages" className="space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                From patient
-              </h3>
-              <div className="space-y-3">
-                {patientCase.messages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className="tile-card rounded-2xl p-4 sm:p-5 max-w-2xl space-y-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5 flex-wrap">
-                        <span className="h-6 w-6 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-400 text-[10px] font-bold inline-flex items-center justify-center ring-1 ring-blue-200/70 dark:ring-blue-800/40">
-                          {getInitials(patientCase.name)}
-                        </span>
-                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                          {patientCase.name}
-                        </span>
-                        {msg.audioDataUrl && (
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 ring-1 ring-amber-200/80 dark:bg-amber-950/60 dark:text-amber-200 dark:ring-amber-800/70 tabular-nums">
-                            Voice note
-                            {msg.durationSec ? ` · ${msg.durationSec}s` : ""}
-                          </span>
-                        )}
-                      </div>
-                      <span
-                        suppressHydrationWarning
-                        className="text-xs text-slate-400 tabular-nums"
-                      >
-                        {formatTimestamp(msg.sentAt)}
-                      </span>
-                    </div>
-
-                    {msg.audioDataUrl && (
-                      <div className="rounded-xl bg-[#F4F8FF] dark:bg-blue-950/35 ring-1 ring-blue-200/60 dark:ring-blue-900/50 p-2.5">
-                        <audio
-                          controls
-                          preload="metadata"
-                          src={msg.audioDataUrl}
-                          className="w-full h-10"
-                          aria-label={`Replay voice problem from ${patientCase.name}`}
+              {patientCase.attachments.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setUploadOpen(true)}
+                  className="w-full rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs font-medium text-slate-500 hover:border-[#0052CC] hover:text-[#0052CC] transition-colors"
+                >
+                  + Upload lab PDF or wound photo
+                </button>
+              ) : (
+                <div className="space-y-2.5">
+                  {patientCase.attachments.map((att, idx) => (
+                    <button
+                      key={att.id}
+                      type="button"
+                      style={{ "--stagger": idx } as React.CSSProperties}
+                      onClick={() => setPreviewAttachment(att)}
+                      className="group animate-tile-stagger tile-interactive w-full min-h-14 text-left rounded-xl bg-[#F8FAFC] dark:bg-slate-900/75 ring-1 ring-slate-900/6 dark:ring-white/6 p-3 flex items-center gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+                    >
+                      {att.kind === "wound_photo" ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={att.dataUrl}
+                          alt={att.title}
+                          className="h-11 w-11 rounded-xl object-cover ring-1 ring-[oklch(0_0_0_/_0.1)] dark:ring-[oklch(1_0_0_/_0.1)] shrink-0"
                         />
+                      ) : (
+                        <span className="h-11 w-11 rounded-xl bg-gradient-to-br from-blue-50 to-blue-100/80 dark:from-blue-950/70 dark:to-blue-900/40 text-[#0052CC] dark:text-blue-400 ring-1 ring-blue-200/70 dark:ring-blue-800/40 flex items-center justify-center shrink-0">
+                          <FileText className="w-5 h-5" />
+                        </span>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {att.title}
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                          {att.summaryTag || att.fileName}
+                        </p>
                       </div>
-                    )}
-
-                    <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed text-pretty max-w-[65ch]">
-                      {msg.text}
-                    </p>
-                  </div>
-                ))}
-              </div>
+                      <span className="text-[11px] font-semibold px-2 py-1 rounded-lg bg-white dark:bg-slate-800 ring-1 ring-slate-900/6 dark:ring-white/8 text-slate-600 dark:text-slate-300 shrink-0 group-hover:bg-blue-50 group-hover:text-[#0052CC] dark:group-hover:bg-blue-950/70 dark:group-hover:text-blue-300 transition-colors duration-150 inline-flex items-center gap-1">
+                        {att.kind === "wound_photo" && (
+                          <ImageIcon className="w-3 h-3" />
+                        )}
+                        View
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </section>
-          )}
+          </div>
 
           {/* Visit Notes Timeline */}
           <section aria-label="Visit notes timeline" className="space-y-3">
@@ -569,11 +662,11 @@ export function PatientWorkspace({
                       </div>
 
                       {visit.structured.medicines.length > 0 && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           {visit.structured.medicines.map((m) => (
                             <div
                               key={m.id}
-                              className="rounded-xl bg-[#F8FAFC] dark:bg-slate-800/75 ring-1 ring-slate-900/5 dark:ring-white/5 px-3 py-2 flex items-center justify-between gap-2"
+                              className="rounded-xl bg-[#F8FAFC] dark:bg-slate-800/75 ring-1 ring-slate-900/6 dark:ring-white/6 px-3.5 py-2.5 flex items-center justify-between gap-3"
                             >
                               <div className="min-w-0">
                                 <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
@@ -583,9 +676,33 @@ export function PatientWorkspace({
                                   {m.dose} · {m.duration}
                                 </p>
                               </div>
-                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-300 ring-1 ring-blue-200/70 dark:ring-blue-800/50 shrink-0 tabular-nums">
-                                {m.frequencyCode}
-                              </span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {/* Visual Morning / Afternoon / Night dot indicators */}
+                                <div
+                                  className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-white dark:bg-slate-900 ring-1 ring-slate-900/6 dark:ring-white/8"
+                                  title={`Morning ${m.timing.morning ? "Yes" : "No"}, Afternoon ${m.timing.afternoon ? "Yes" : "No"}, Night ${m.timing.night ? "Yes" : "No"}`}
+                                >
+                                  {[
+                                    { key: "M", active: m.timing.morning },
+                                    { key: "A", active: m.timing.afternoon },
+                                    { key: "N", active: m.timing.night },
+                                  ].map((slot) => (
+                                    <span
+                                      key={slot.key}
+                                      className={`h-4 w-4 rounded-full text-[9px] font-bold inline-flex items-center justify-center ${
+                                        slot.active
+                                          ? "bg-[#0052CC] text-white"
+                                          : "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500"
+                                      }`}
+                                    >
+                                      {slot.key}
+                                    </span>
+                                  ))}
+                                </div>
+                                <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-300 ring-1 ring-blue-200/70 dark:ring-blue-800/50 tabular-nums">
+                                  {m.frequencyCode}
+                                </span>
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -616,9 +733,9 @@ export function PatientWorkspace({
         </div>
       </div>
 
-      {/* Bottom-Pinned Wispr Flow Command Dock */}
-      <div className="sticky bottom-0 z-20 bg-gradient-to-t from-[#F8FAFC] via-[#F8FAFC]/95 to-transparent dark:from-[#090E17] dark:via-[#090E17]/95 px-4 sm:px-6 pb-3.5 pt-2">
-        <div className="max-w-4xl mx-auto dock-surface rounded-2xl bg-white dark:bg-[#101827] p-3 sm:p-3.5 space-y-2 transition-[box-shadow] duration-150 focus-within:ring-2 focus-within:ring-[#0052CC]">
+      {/* Bottom-Pinned Frosted Wispr Flow Command Dock */}
+      <div className="sticky bottom-0 z-20 bg-gradient-to-t from-[#F1F5F9] via-[#F1F5F9]/95 to-transparent dark:from-[#090E17] dark:via-[#090E17]/95 px-4 sm:px-6 pb-3.5 pt-2">
+        <div className="max-w-5xl mx-auto dock-surface rounded-2xl bg-white/92 dark:bg-[#101827]/92 backdrop-blur-xl p-3 sm:p-3.5 space-y-2 transition-[box-shadow] duration-150 focus-within:ring-2 focus-within:ring-[#0052CC]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex items-center gap-2 px-2 py-0.5 rounded-full bg-blue-50/90 dark:bg-blue-950/50 ring-1 ring-blue-200/60 dark:ring-blue-800/40">

@@ -410,18 +410,23 @@ export function DoctorInbox({
   const firstWaitingId = cases.find((c) => c.status === "needs_reply")?.id;
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden bg-[#F8FAFC] dark:bg-[#090E17]">
-      {/* Clean Top Bar */}
-      <header className="shrink-0 bg-white/95 dark:bg-[#101827]/95 backdrop-blur-sm border-b border-slate-200/80 dark:border-slate-800 px-4 sm:px-6 py-2.5">
+    <div className="h-screen flex flex-col overflow-hidden bg-[#F1F5F9] dark:bg-[#090E17]">
+      {/* Clean Studio Top Bar */}
+      <header className="shrink-0 bg-white/95 dark:bg-[#101827]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-4 sm:px-6 py-2.5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-[#0052CC] to-[#0041A8] text-white flex items-center justify-center shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_2px_8px_rgba(0,82,204,0.25)]">
               <Stethoscope className="w-[18px] h-[18px]" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-lg font-bold tracking-[-0.02em] leading-none text-slate-900 dark:text-slate-50">
-                OkDoc
-              </h1>
+              <div className="flex items-center gap-2">
+                <h1 className="text-lg font-bold tracking-[-0.02em] leading-none text-slate-900 dark:text-slate-50">
+                  OkDoc
+                </h1>
+                <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-[10px] font-bold uppercase tracking-wider text-[#0052CC] dark:text-blue-300 ring-1 ring-blue-200/70 dark:ring-blue-800/40">
+                  Clinical Studio
+                </span>
+              </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
                 <span suppressHydrationWarning>{greetingText}</span> ·{" "}
                 <strong className="text-amber-700 dark:text-amber-300 tabular-nums">
@@ -456,12 +461,12 @@ export function DoctorInbox({
 
       {/* Main Split Workspace */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        {/* Left Pane: Calm Patient Inbox */}
+        {/* Left Pane: Patient Queue */}
         <aside
           aria-label="Patient Inbox"
           className={`${
             mobileView === "inbox" ? "flex" : "hidden lg:flex"
-          } w-full lg:w-[395px] xl:w-[425px] shrink-0 flex-col border-r border-slate-200/80 dark:border-slate-800 bg-[#F8FAFC]/80 dark:bg-[#0B111E]`}
+          } w-full lg:w-[395px] xl:w-[425px] shrink-0 flex-col border-r border-slate-200/80 dark:border-slate-800 bg-[#F8FAFC]/90 dark:bg-[#0B111E]`}
         >
           <div className="p-3.5 space-y-2.5 border-b border-slate-200/70 dark:border-slate-800/80 bg-white/80 dark:bg-[#0E1626]/80">
             <div className="relative">

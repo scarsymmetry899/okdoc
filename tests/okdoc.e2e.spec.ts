@@ -294,7 +294,12 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     await expect(
       page
         .getByLabel("Patient Intake Brief and Consultation Assessment")
-        .getByText("BP 128/80 mmHg · Temp 98.4°F · SpO2 99%")
+        .getByText("128/80 mmHg")
+    ).toBeVisible();
+    await expect(
+      page
+        .getByLabel("Patient Intake Brief and Consultation Assessment")
+        .getByText("98.4°F")
     ).toBeVisible();
 
     // Doctor dictation composer is pre-populated and Structure CTA becomes active

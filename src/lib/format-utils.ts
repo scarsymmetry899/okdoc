@@ -96,6 +96,60 @@ export const VISIT_STATUS_META: Record<
   },
 };
 
+export interface VitalChip {
+  label: string;
+  value: string;
+  kind: "bp" | "temp" | "spo2" | "weight" | "other";
+}
+
+export function parseVitalsChips(vitals?: string): VitalChip[] {
+  if (!vitals || !vitals.trim()) return [];
+  const parts = vitals
+    .split(/[·|,]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  return parts.map((part) => {
+    const lower = part.toLowerCase();
+    if (lower.startsWith("bp")) {
+      return {
+        label: "Blood Pressure",
+        value: part.replace(/^bp[:\s]*/i, "").trim(),
+        kind: "bp",
+      };
+    }
+    if (lower.startsWith("temp")) {
+      return {
+        label: "Temperature",
+        value: part.replace(/^temp(?:erature)?[:\s]*/i, "").trim(),
+        kind: "temp",
+      };
+    }
+    if (lower.startsWith("spo2")) {
+      return {
+        label: "SpO2",
+        value: part.replace(/^spo2[:\s]*/i, "").trim(),
+        kind: "spo2",
+      };
+    }
+    if (lower.startsWith("wt") || lower.startsWith("weight")) {
+      return {
+        label: "Weight",
+        value: part.replace(/^(?:wt|weight)[:\s]*/i, "").trim(),
+        kind: "weight",
+      };
+    }
+    if (lower.startsWith("hr") || lower.startsWith("pulse")) {
+      return {
+        label: "Heart Rate",
+        value: part.replace(/^(?:hr|pulse)[:\s]*/i, "").trim(),
+        kind: "bp",
+      };
+    }
+    return { label: "Vital", value: part, kind: "other" };
+  });
+}
+
 export const LANG_TAG: Record<Language, string> = {
   en: "EN",
   hi: "HI · हिन्दी",

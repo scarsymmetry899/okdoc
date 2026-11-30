@@ -3,9 +3,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg-canvas: #F8FAFC;
+  --bg-canvas: #F1F5F9;
   --bg-surface: #FFFFFF;
-  --bg-subtle: #F1F5F9;
+  --bg-subtle: #E2E8F0;
   --text-primary: #0F172A;
   --text-secondary: #475569;
   --accent-solid: #0052CC;
