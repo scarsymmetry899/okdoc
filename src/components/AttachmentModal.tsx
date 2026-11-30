@@ -152,7 +152,7 @@ async function compressImageToDataUrl(file: File): Promise<string> {
 
       const img = new Image();
       img.onload = () => {
-        const maxDim = 1600;
+        const maxDim = 1280;
         let { width, height } = img;
         if (width > maxDim || height > maxDim) {
           const ratio = Math.min(maxDim / width, maxDim / height);
@@ -168,10 +168,10 @@ async function compressImageToDataUrl(file: File): Promise<string> {
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        const compressed = canvas.toDataURL("image/jpeg", 0.82);
+        const compressed = canvas.toDataURL("image/jpeg", 0.76);
         resolve(
-          compressed.length > 2.2 * 1024 * 1024
-            ? canvas.toDataURL("image/jpeg", 0.65)
+          compressed.length > 1.2 * 1024 * 1024
+            ? canvas.toDataURL("image/jpeg", 0.58)
             : compressed
         );
       };

@@ -894,7 +894,7 @@ export function DoctorInbox({
           const updatedVisit = updatedCase.visits.find((v) => v.id === visitId);
           if (updatedVisit) {
             setActiveVisit(updatedVisit);
-            setSendModalVisit(updatedVisit);
+            setSendModalVisit((prev) => (prev ? updatedVisit : null));
           }
           if (markSent !== false) {
             showToast(

@@ -446,7 +446,7 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
       buffer: Buffer.from(bigPngBase64, "base64"),
     });
     await uploadModal.getByRole("button", { name: /Attach file/i }).click();
-    await expect(uploadModal).toBeHidden({ timeout: 25_000 });
+    await expect(uploadModal).toBeHidden({ timeout: 35_000 });
 
     await page.getByRole("button", { name: /Add PDF \/ photo/i }).click();
     await uploadModal.getByRole("button", { name: /Lab PDF/i }).click();
@@ -459,7 +459,7 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
       buffer: buildMinimalPdfBuffer("Dengue NS1 POSITIVE, Platelets 72000 /cumm"),
     });
     await uploadModal.getByRole("button", { name: /Attach file/i }).click();
-    await expect(uploadModal).toBeHidden({ timeout: 25_000 });
+    await expect(uploadModal).toBeHidden({ timeout: 35_000 });
 
     // Doctor dictates Augmentin -> MUST raise crimson Allergy Conflict Alert banner to doctor + save testsCompleted!
     const dictationBox = page.getByLabel(

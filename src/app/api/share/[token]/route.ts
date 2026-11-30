@@ -133,6 +133,22 @@ export async function POST(
         );
       }
 
+      const incoming = body.attachment as Partial<PatientAttachment>;
+      const dataUrl =
+        typeof incoming.dataUrl === "string" ? incoming.dataUrl : "";
+      const mimeType =
+        typeof incoming.mimeType === "string"
+          ? incoming.mimeType
+          : "application/pdf";
+
+      const fileCheck = validateUploadedFileMagicBytes(dataUrl, mimeType);
+      if (!fileCheck.valid) {
+        return NextResponse.json(
+          { error: fileCheck.reason || "Invalid report file." },
+          { status: 400 }
+        );
+      }
+
       const uploadLimit = await checkRateLimit(
         isDemo
           ? `patient-upload-demo:${ip}`
@@ -150,22 +166,6 @@ export async function POST(
             status: 429,
             headers: { "Retry-After": String(uploadLimit.retryAfterSec) },
           }
-        );
-      }
-
-      const incoming = body.attachment as Partial<PatientAttachment>;
-      const dataUrl =
-        typeof incoming.dataUrl === "string" ? incoming.dataUrl : "";
-      const mimeType =
-        typeof incoming.mimeType === "string"
-          ? incoming.mimeType
-          : "application/pdf";
-
-      const fileCheck = validateUploadedFileMagicBytes(dataUrl, mimeType);
-      if (!fileCheck.valid) {
-        return NextResponse.json(
-          { error: fileCheck.reason || "Invalid report file." },
-          { status: 400 }
         );
       }
 

@@ -302,10 +302,14 @@ export async function deleteCaseById(id: string): Promise<boolean> {
 
 export async function resetSeedStore(): Promise<PatientCase[]> {
   const seeded = createSeedCases();
-  const col = await getMongoCollection();
-  if (col) {
+  const db = await getMongoDatabase();
+  if (db) {
+    const col = db.collection<PatientCase>("cases");
     await col.deleteMany({});
     await col.insertMany(seeded.map((s) => ({ ...s })));
+    await db
+      .collection("rate_limits")
+      .deleteMany({ key: /^patient-(?:upload|msg|analyze|transcribe)/ });
     return seeded;
   }
   await writeLocalCases(seeded);
