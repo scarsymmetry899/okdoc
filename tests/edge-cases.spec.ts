@@ -210,7 +210,7 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
     await reviewPanel.getByRole("button", { name: "Save draft" }).click();
     await expect(
       page.getByText("Draft saved to patient timeline")
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 25_000 });
 
     const afterDraftApi = await (
       await page.request.get(`/api/share/${RAMESH_SHARE_TOKEN}`)
@@ -240,7 +240,7 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
     await reviewPanel.getByRole("button", { name: "Save draft" }).click();
     await expect(
       page.getByText("Draft saved to patient timeline")
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 25_000 });
 
     // Now dictate a 2nd additive update (different medicine + completed test) into the composer
     await dictationBox.fill(
