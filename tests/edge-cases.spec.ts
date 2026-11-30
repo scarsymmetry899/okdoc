@@ -71,6 +71,7 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
     const loginPageText = await page.locator("body").innerText();
     expect(loginPageText).not.toContain("okdoc2026");
     expect(loginPageText).not.toContain("OKDOC_DOCTOR_PASSCODE");
+    expect(loginPageText).not.toContain("OKDOC_JUDGE_PASSCODE");
 
     // 2. Brute-force rate limit: 5 bad logins from isolated IP -> 6th returns 429 Too Many Requests
     // Skip against external Vercel edge proxy (which overwrites x-forwarded-for with tester's real IP)

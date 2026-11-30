@@ -7,34 +7,48 @@ import {
   SESSION_COOKIE_NAME,
   signDoctorSession,
 } from "@/lib/auth";
+import { clinicPasscodeAccepted, getJudgePasscode } from "@/lib/clinic-passcode";
+import {
+  checkSharedLoginRateLimit,
+  clearSharedLoginRateLimit,
+  strictestRateLimit,
+  type RateLimitResult,
+} from "@/lib/login-rate-limit";
 
 const LOGIN_MAX_ATTEMPTS = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+
+function tooManyAttempts(result: RateLimitResult) {
+  return NextResponse.json(
+    {
+      error: `Too many incorrect sign-in attempts. Wait ${Math.max(1, Math.ceil(result.retryAfterSec / 60))} minute(s) and try again.`,
+    },
+    {
+      status: 429,
+      headers: { "Retry-After": String(result.retryAfterSec) },
+    }
+  );
+}
+
+async function loginAttemptBudget(key: string, increment: boolean) {
+  const [local, shared] = await Promise.all([
+    checkRateLimit(key, LOGIN_MAX_ATTEMPTS, LOGIN_WINDOW_MS, increment),
+    checkSharedLoginRateLimit(key, LOGIN_MAX_ATTEMPTS, LOGIN_WINDOW_MS, increment),
+  ]);
+  return strictestRateLimit(local, shared);
+}
 
 export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req);
     const rateKey = `login-fail:${ip}`;
-    const preCheck = await checkRateLimit(
-      rateKey,
-      LOGIN_MAX_ATTEMPTS,
-      LOGIN_WINDOW_MS,
-      false
-    );
+    const preCheck = await loginAttemptBudget(rateKey, false);
     if (!preCheck.allowed) {
-      return NextResponse.json(
-        {
-          error: `Too many incorrect sign-in attempts. Wait ${Math.max(1, Math.ceil(preCheck.retryAfterSec / 60))} minute(s) and try again.`,
-        },
-        {
-          status: 429,
-          headers: { "Retry-After": String(preCheck.retryAfterSec) },
-        }
-      );
+      return tooManyAttempts(preCheck);
     }
 
-    const expectedPasscode = getDoctorPasscode();
-    if (!expectedPasscode) {
+    const doctorPasscode = getDoctorPasscode();
+    if (!doctorPasscode) {
       return NextResponse.json(
         { error: "Clinic passcode is not configured on this server." },
         { status: 503 }
@@ -47,24 +61,15 @@ export async function POST(req: NextRequest) {
         ? body.doctorId.trim()
         : "dr.kulkarni@swasthya.in";
     const passcode = typeof body?.passcode === "string" ? body.passcode.trim() : "";
+    const judgePasscode = getJudgePasscode();
 
-    if (!passcode || passcode !== expectedPasscode) {
-      const failResult = await checkRateLimit(
-        rateKey,
-        LOGIN_MAX_ATTEMPTS,
-        LOGIN_WINDOW_MS,
-        true
-      );
+    if (
+      !passcode ||
+      !clinicPasscodeAccepted(passcode, doctorPasscode, judgePasscode)
+    ) {
+      const failResult = await loginAttemptBudget(rateKey, true);
       if (!failResult.allowed) {
-        return NextResponse.json(
-          {
-            error: `Too many incorrect sign-in attempts. Wait ${Math.max(1, Math.ceil(failResult.retryAfterSec / 60))} minute(s) and try again.`,
-          },
-          {
-            status: 429,
-            headers: { "Retry-After": String(failResult.retryAfterSec) },
-          }
-        );
+        return tooManyAttempts(failResult);
       }
       return NextResponse.json(
         { error: "Incorrect clinic passcode." },
@@ -72,7 +77,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await clearRateLimit(rateKey);
+    await Promise.all([
+      clearRateLimit(rateKey),
+      clearSharedLoginRateLimit(rateKey),
+    ]);
     const token = signDoctorSession(doctorId);
     const res = NextResponse.json({
       ok: true,

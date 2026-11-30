@@ -104,6 +104,7 @@ cp .env.example .env.local
 | `RESEND_FROM_EMAIL` | Sender address (defaults to `OkDoc Clinic <onboarding@resend.dev>`) | Optional |
 | `MONGODB_URI` | MongoDB Atlas `mongodb+srv://...` connection string | Optional (falls back to local JSON/in-memory store if empty) |
 | `MONGODB_DB` | MongoDB database name (defaults to `okdoc`) | Optional |
+| `OKDOC_JUDGE_PASSCODE` | Extra clinic passcode that signs in as the doctor when set | Optional (leave unset for a single passcode) |
 
 > **MongoDB Atlas Note:** Ensure your current IP (or `0.0.0.0/0` for Vercel) is added under **MongoDB Atlas → Network Access** and URL-encode any special characters in `<db_password>`.
 
