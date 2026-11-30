@@ -461,7 +461,7 @@ export function DoctorInbox({
           aria-label="Patient Inbox"
           className={`${
             mobileView === "inbox" ? "flex" : "hidden lg:flex"
-          } w-full lg:w-[375px] xl:w-[405px] shrink-0 flex-col border-r border-slate-200/80 dark:border-slate-800 bg-[#F8FAFC]/80 dark:bg-[#0B111E]`}
+          } w-full lg:w-[395px] xl:w-[425px] shrink-0 flex-col border-r border-slate-200/80 dark:border-slate-800 bg-[#F8FAFC]/80 dark:bg-[#0B111E]`}
         >
           <div className="p-3.5 space-y-2.5 border-b border-slate-200/70 dark:border-slate-800/80 bg-white/80 dark:bg-[#0E1626]/80">
             <div className="relative">
@@ -493,7 +493,7 @@ export function DoctorInbox({
                   key={chip.key}
                   type="button"
                   onClick={() => setFilter(chip.key)}
-                  className={`btn-tactile min-h-10 sm:min-h-8 px-2 rounded-lg text-[11px] font-semibold tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] ${
+                  className={`btn-tactile min-h-10 sm:min-h-8 px-2 lg:px-1.5 xl:px-2 rounded-lg text-[11px] font-semibold tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] ${
                     filter === chip.key
                       ? "bg-[#0052CC] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_1px_4px_rgba(0,82,204,0.28)]"
                       : "text-slate-600 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-slate-800/80"
