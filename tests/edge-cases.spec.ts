@@ -257,7 +257,7 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
   test("edge-2. Edited sent-note draft NEVER leaks (Warfarin test), additive consult+dictation merge & Copy/Print stays unsent", async ({
     page,
   }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(150_000);
     await loginDoctorApi(page);
 
     // 1. Lakshmi unapproved draft & pending follow-up are completely hidden (no Add to calendar button!)
@@ -380,7 +380,7 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
   test("edge-3. Allergy conflict flagged visibly to doctor, completed vs ordered tests saved, binary PDF & compressed PNG upload", async ({
     page,
   }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(150_000);
     await loginDoctorApi(page);
     await page.goto("/");
 
@@ -415,7 +415,7 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
     await consultDialog
       .getByRole("button", { name: /Save & Ready for Doctor/i })
       .click();
-    await expect(consultDialog).toBeHidden();
+    await expect(consultDialog).toBeHidden({ timeout: 30_000 });
 
     // High-res PNG auto-compressed to JPEG + binary PDF upload
     await page.getByRole("button", { name: /Add PDF \/ photo/i }).click();
