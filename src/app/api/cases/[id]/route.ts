@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { deleteCaseById, getCaseById, saveCase } from "@/lib/store";
-import { DispatchRecord, PatientAttachment, PatientCase, PatientMessage, VisitNote } from "@/lib/types";
+import {
+  ConsultationSessionRecord,
+  DispatchRecord,
+  PatientAttachment,
+  PatientCase,
+  PatientMessage,
+  PatientPreConsultBrief,
+  VisitNote,
+} from "@/lib/types";
 
 export async function GET(
   _req: NextRequest,
@@ -144,6 +152,33 @@ export async function PATCH(
         lastPreview: markSent
           ? `Shared care sheet via ${body.channel}`
           : updated.lastPreview,
+      };
+    } else if (body.action === "save_consultation") {
+      const incomingBrief = body.patientBrief as PatientPreConsultBrief | undefined;
+      const session = body.session as ConsultationSessionRecord | undefined;
+      const nextBrief: PatientPreConsultBrief | undefined = incomingBrief
+        ? {
+            vitalsSummary: incomingBrief.vitalsSummary?.trim() || undefined,
+            allergies: incomingBrief.allergies?.trim() || undefined,
+            chiefComplaintBrief:
+              incomingBrief.chiefComplaintBrief?.trim() || undefined,
+            updatedAt: now,
+          }
+        : updated.patientBrief;
+
+      const existingSessions = updated.consultationSessions ?? [];
+      const nextSessions = session
+        ? [session, ...existingSessions]
+        : existingSessions;
+
+      updated = {
+        ...updated,
+        patientBrief: nextBrief,
+        consultationSessions: nextSessions,
+        lastActivityAt: now,
+        lastPreview: session?.transcript
+          ? `Recorded consult (${session.durationSec || 0}s): ${session.transcript.slice(0, 90)}`
+          : `Updated patient brief & vitals`,
       };
     } else if (body.action === "update_contact") {
       updated = {

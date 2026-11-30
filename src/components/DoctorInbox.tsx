@@ -4,6 +4,7 @@ import {
   AlertCircle,
   CalendarClock,
   CheckCircle2,
+  ClipboardPlus,
   FileText,
   Image as ImageIcon,
   Mic,
@@ -22,13 +23,16 @@ import {
 } from "@/lib/format-utils";
 import {
   CaseInboxStatus,
+  ConsultationSessionRecord,
   PatientAttachment,
   PatientCase,
+  PatientPreConsultBrief,
   StructuredClinicalNote,
   VisitNote,
 } from "@/lib/types";
 import { NewCaseModal } from "./NewCaseModal";
 import { PatientWorkspace } from "./PatientWorkspace";
+import { RecordConsultationModal } from "./RecordConsultationModal";
 import { SendToPatientModal } from "./SendToPatientModal";
 import { StructuredReviewPanel } from "./StructuredReviewPanel";
 import { ThemeToggle } from "./ThemeToggle";
@@ -63,6 +67,7 @@ export function DoctorInbox({
 
   const [newCaseOpen, setNewCaseOpen] = useState(false);
   const [sendModalVisit, setSendModalVisit] = useState<VisitNote | null>(null);
+  const [consultCaseId, setConsultCaseId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const dictationInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -301,9 +306,13 @@ export function DoctorInbox({
     showToast(`Case opened for ${data.patientCase.name}`);
   };
 
-  const handleAddAttachment = async (att: PatientAttachment) => {
-    if (!selectedCase) return;
-    const res = await fetch(`/api/cases/${selectedCase.id}`, {
+  const handleAddAttachment = async (
+    att: PatientAttachment,
+    targetCaseId?: string
+  ) => {
+    const targetId = targetCaseId || selectedCase?.id;
+    if (!targetId) return;
+    const res = await fetch(`/api/cases/${targetId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "add_attachment", attachment: att }),
@@ -312,6 +321,74 @@ export function DoctorInbox({
     if (!res.ok) throw new Error(data.error || "Upload failed");
     updateCaseInState(data.patientCase);
     showToast(`Attached ${att.title}`);
+  };
+
+  const handleSaveConsultation = async (
+    targetCaseId: string,
+    payload: {
+      patientBrief: PatientPreConsultBrief;
+      session: ConsultationSessionRecord;
+      structureImmediately: boolean;
+    }
+  ) => {
+    const res = await fetch(`/api/cases/${targetCaseId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "save_consultation",
+        patientBrief: payload.patientBrief,
+        session: payload.session,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to save consultation");
+    const updatedCase = data.patientCase as PatientCase;
+    updateCaseInState(updatedCase);
+    setSelectedCaseId(updatedCase.id);
+    setMobileView("case");
+
+    const combinedForDoctor = [
+      payload.session.briefSnapshot,
+      payload.session.transcript,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
+    setDictations((prev) => ({
+      ...prev,
+      [updatedCase.id]: combinedForDoctor,
+    }));
+
+    if (payload.structureImmediately && combinedForDoctor.trim()) {
+      setIsOrganizing(true);
+      setReviewOpen(true);
+      try {
+        const sRes = await fetch("/api/structure", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            caseId: updatedCase.id,
+            rawDictation: combinedForDoctor,
+          }),
+        });
+        const sData = await sRes.json();
+        if (!sRes.ok) throw new Error(sData.error || "Structuring failed");
+        updateCaseInState(sData.patientCase);
+        setActiveVisit(sData.visit);
+        showToast("Consultation recorded & structured for assessment");
+      } catch (err) {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : "Saved consult — structure manually"
+        );
+        setReviewOpen(false);
+      } finally {
+        setIsOrganizing(false);
+      }
+    } else {
+      showToast(`Consultation recorded & ready for ${updatedCase.name}`);
+    }
   };
 
   const handleSelectCase = (c: PatientCase) => {
@@ -352,7 +429,7 @@ export function DoctorInbox({
                 </strong>{" "}
                 ·{" "}
                 <strong className="text-slate-700 dark:text-slate-200 tabular-nums">
-                  {counts.drafts} drafts
+                  {counts.drafts} in drafts
                 </strong>{" "}
                 ·{" "}
                 <strong className="text-emerald-700 dark:text-emerald-400 tabular-nums">
@@ -384,22 +461,22 @@ export function DoctorInbox({
           aria-label="Patient Inbox"
           className={`${
             mobileView === "inbox" ? "flex" : "hidden lg:flex"
-          } w-full lg:w-[355px] xl:w-[385px] shrink-0 flex-col border-r border-slate-200/80 dark:border-slate-800 bg-[#F8FAFC]/80 dark:bg-[#0B111E]`}
+          } w-full lg:w-[375px] xl:w-[405px] shrink-0 flex-col border-r border-slate-200/80 dark:border-slate-800 bg-[#F8FAFC]/80 dark:bg-[#0B111E]`}
         >
           <div className="p-3.5 space-y-2.5 border-b border-slate-200/70 dark:border-slate-800/80 bg-white/80 dark:bg-[#0E1626]/80">
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-slate-400 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.75} />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search patient, complaint, phone…"
                 aria-label="Search patients"
-                className="w-full min-h-11 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/90 dark:bg-slate-900/90 pl-10 pr-4 text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] focus-visible:bg-white dark:focus-visible:bg-slate-900 transition-[background-color,box-shadow] duration-150"
+                className="w-full min-h-11 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/90 dark:bg-slate-900/90 ps-10 pe-4 text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] focus-visible:bg-white dark:focus-visible:bg-slate-900 transition-[background-color,box-shadow] duration-150"
               />
             </div>
 
-            <div className="flex flex-wrap gap-1.5 rounded-xl bg-slate-100/85 dark:bg-slate-900/70 p-1 ring-1 ring-slate-900/5 dark:ring-white/5">
+            <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-1 rounded-xl bg-slate-100/85 dark:bg-slate-900/70 p-1 ring-1 ring-slate-900/5 dark:ring-white/5">
               {(
                 [
                   { key: "all", label: `All (${cases.length})` },
@@ -416,7 +493,7 @@ export function DoctorInbox({
                   key={chip.key}
                   type="button"
                   onClick={() => setFilter(chip.key)}
-                  className={`btn-tactile min-h-8 px-2.5 rounded-lg text-[11px] font-semibold tabular-nums whitespace-nowrap ${
+                  className={`btn-tactile min-h-10 sm:min-h-8 px-2 rounded-lg text-[11px] font-semibold tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] ${
                     filter === chip.key
                       ? "bg-[#0052CC] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_1px_4px_rgba(0,82,204,0.28)]"
                       : "text-slate-600 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-slate-800/80"
@@ -445,7 +522,7 @@ export function DoctorInbox({
                       setFilter("all");
                       setSearch("");
                     }}
-                    className="btn-tactile mt-1 min-h-9 px-3 rounded-lg bg-blue-50 text-[#0052CC] text-xs font-semibold"
+                    className="btn-tactile mt-1 min-h-10 px-3.5 rounded-lg bg-blue-50 text-[#0052CC] text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                   >
                     Clear filters
                   </button>
@@ -562,7 +639,18 @@ export function DoctorInbox({
                     </button>
 
                     {isFirstWaiting && (
-                      <div className="px-3.5 pb-3 pt-0.5 flex justify-end">
+                      <div className="px-3.5 pb-3 pt-0.5 flex flex-wrap items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSelectCase(c);
+                            setConsultCaseId(c.id);
+                          }}
+                          className="btn-tactile min-h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+                        >
+                          <ClipboardPlus className="w-3.5 h-3.5 text-[#0052CC] dark:text-blue-400" />
+                          <span>Record consult</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -572,7 +660,7 @@ export function DoctorInbox({
                               80
                             );
                           }}
-                          className="btn-tactile min-h-9 px-3.5 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_2px_6px_rgba(0,82,204,0.22)]"
+                          className="btn-tactile min-h-10 px-3.5 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_2px_6px_rgba(0,82,204,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                         >
                           <Mic className="w-3.5 h-3.5" /> Reply by voice
                         </button>
@@ -589,7 +677,7 @@ export function DoctorInbox({
             type="button"
             onClick={() => setNewCaseOpen(true)}
             aria-label="New case and quick dictation"
-            className="btn-tactile lg:hidden fixed bottom-6 right-5 z-30 h-13 px-5 rounded-full bg-[#0052CC] hover:bg-[#0041A8] text-white font-semibold text-sm shadow-float inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+            className="btn-tactile lg:hidden fixed bottom-6 right-5 z-30 h-13 px-5 rounded-full bg-[#0052CC] hover:bg-[#0041A8] text-white font-semibold text-sm shadow-float inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] focus-visible:ring-offset-2"
           >
             <Mic className="w-4 h-4" />
             <span>Quick dictate</span>
@@ -619,7 +707,8 @@ export function DoctorInbox({
                 setReviewOpen(true);
               }}
               onOpenSendModal={(visit) => setSendModalVisit(visit)}
-              onAddAttachment={handleAddAttachment}
+              onAddAttachment={(att) => handleAddAttachment(att, selectedCase.id)}
+              onStartConsultation={() => setConsultCaseId(selectedCase.id)}
               onBackMobile={() => setMobileView("inbox")}
               dictationInputRef={dictationInputRef}
             />
@@ -652,6 +741,19 @@ export function DoctorInbox({
       </div>
 
       {/* Modals */}
+      <RecordConsultationModal
+        key={consultCaseId || "closed"}
+        open={Boolean(consultCaseId)}
+        patientCase={cases.find((c) => c.id === consultCaseId) || null}
+        onClose={() => setConsultCaseId(null)}
+        onAddAttachment={async (att) => {
+          if (consultCaseId) await handleAddAttachment(att, consultCaseId);
+        }}
+        onSaveConsultation={async (payload) => {
+          if (consultCaseId) await handleSaveConsultation(consultCaseId, payload);
+        }}
+      />
+
       <NewCaseModal
         open={newCaseOpen}
         onClose={() => setNewCaseOpen(false)}

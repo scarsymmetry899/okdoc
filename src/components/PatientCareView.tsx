@@ -405,10 +405,10 @@ export function PatientCareView({
                     }
                     setLanguage(code);
                   }}
-                  className={`btn-tactile min-h-10 px-3 rounded-lg text-xs font-bold ${
+                  className={`btn-tactile min-h-11 px-3 rounded-lg text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] ${
                     language === code
                       ? "bg-[#0052CC] text-white shadow-xs"
-                      : "text-slate-600 dark:text-slate-300"
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100"
                   }`}
                 >
                   {LANGUAGE_LABELS[code].nativeName}
@@ -438,11 +438,11 @@ export function PatientCareView({
                 <button
                   type="button"
                   onClick={handleListen}
-                  className="btn-tactile min-h-12 px-4 rounded-xl bg-white text-[#0052CC] font-bold text-sm inline-flex items-center gap-2 shadow-xs hover:bg-blue-50"
+                  className="btn-tactile min-h-12 px-4 rounded-xl bg-white text-[#0052CC] font-bold text-sm inline-flex items-center gap-2 shadow-xs hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0052CC]"
                 >
                   {speaking ? (
                     <span key="stop-lbl" className="animate-state-swap inline-flex items-center gap-1.5">
-                      <VolumeX className="w-5 h-5" /> {t.stopListening}
+                      <VolumeX className="w-5 h-5 animate-icon-swap" /> {t.stopListening}
                     </span>
                   ) : (
                     <span key="listen-lbl" className="animate-state-swap inline-flex items-center gap-1.5">
@@ -455,7 +455,7 @@ export function PatientCareView({
                 type="button"
                 onClick={() => window.print()}
                 aria-label={t.printSheet}
-                className="btn-tactile min-h-12 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 ring-1 ring-white/20 text-white text-sm font-semibold inline-flex items-center gap-1.5"
+                className="btn-tactile min-h-12 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 ring-1 ring-white/20 text-white text-sm font-semibold inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <Printer className="w-4 h-4" />
                 <span className="hidden sm:inline">{t.printSheet}</span>
@@ -485,7 +485,7 @@ export function PatientCareView({
           <div className="no-print grid grid-cols-1 sm:grid-cols-2 sm:inline-flex gap-2.5">
             <a
               href={`tel:${patientCase.phone.replace(/\s+/g, "")}`}
-              className="btn-tactile min-h-12 px-4 rounded-xl bg-white text-[#0041A8] hover:bg-blue-50 text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-card"
+              className="btn-tactile min-h-12 px-4 rounded-xl bg-white text-[#0041A8] hover:bg-blue-50 text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0052CC]"
             >
               <Phone className="w-4 h-4" /> {t.callClinic}
             </a>
@@ -500,7 +500,7 @@ export function PatientCareView({
                   timings: timingsText,
                 })
               }
-              className="btn-tactile min-h-12 px-4 rounded-xl bg-white/15 hover:bg-white/25 ring-1 ring-white/20 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+              className="btn-tactile min-h-12 px-4 rounded-xl bg-white/15 hover:bg-white/25 ring-1 ring-white/20 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               <CalendarPlus className="w-4 h-4" /> {t.addCalendar}
             </button>
@@ -857,7 +857,7 @@ export function PatientCareView({
                 isRecording ||
                 (!problemText.trim() && !recordedAudioUrl)
               }
-              className="btn-tactile min-h-12 w-full sm:w-auto px-6 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+              className="btn-tactile min-h-12 w-full sm:w-auto px-6 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-card disabled:bg-slate-200/80 disabled:text-slate-400 disabled:shadow-none dark:disabled:bg-slate-800 dark:disabled:text-slate-500 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] focus-visible:ring-offset-2"
             >
               <Send className="w-4 h-4" />
               {sendingProblem ? "Sending…" : t.sendProblemBtn}

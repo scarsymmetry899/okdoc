@@ -244,7 +244,7 @@ export function StructuredReviewPanel({
               </div>
               <textarea
                 id="review-diagnosis"
-                rows={2}
+                rows={3}
                 value={visit.structured.diagnosis}
                 onChange={(e) => updateField("diagnosis", e.target.value)}
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 p-3 text-base sm:text-sm font-medium leading-relaxed text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
@@ -260,7 +260,7 @@ export function StructuredReviewPanel({
                 <button
                   type="button"
                   onClick={addMedicine}
-                  className="btn-tactile min-h-10 px-3 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#0041A8] dark:text-blue-300 text-xs font-semibold inline-flex items-center gap-1 hover:bg-blue-100 dark:hover:bg-blue-950 ring-1 ring-blue-200/60 dark:ring-blue-800/40"
+                  className="btn-tactile min-h-10 px-3 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#0041A8] dark:text-blue-300 text-xs font-semibold inline-flex items-center gap-1 hover:bg-blue-100 dark:hover:bg-blue-950 ring-1 ring-blue-200/60 dark:ring-blue-800/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add medicine
                 </button>
@@ -307,7 +307,7 @@ export function StructuredReviewPanel({
                           type="button"
                           onClick={() => removeMedicine(med.id)}
                           aria-label="Remove medicine"
-                          className="btn-tactile min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                          className="btn-tactile min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -337,7 +337,7 @@ export function StructuredReviewPanel({
                                   },
                                 })
                               }
-                              className={`btn-tactile min-h-9 px-2.5 rounded-lg text-xs font-semibold border ${
+                              className={`btn-tactile min-h-9 px-2.5 rounded-lg text-xs font-semibold border tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] ${
                                 active
                                   ? "bg-[#0052CC] border-[#0052CC] text-white"
                                   : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-blue-50"
@@ -356,7 +356,7 @@ export function StructuredReviewPanel({
                           onChange={(e) =>
                             updateMedicine(med.id, { duration: e.target.value })
                           }
-                          className="ml-auto w-24 min-h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-sm sm:text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+                          className="ms-auto w-24 min-h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-sm sm:text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                         />
                       </div>
 
@@ -372,7 +372,7 @@ export function StructuredReviewPanel({
                                   timing: { ...med.timing, relation: opt.value },
                                 })
                               }
-                              className={`btn-tactile min-h-8 px-2.5 rounded-lg text-xs border ${
+                              className={`btn-tactile min-h-8 px-2.5 rounded-lg text-xs border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] ${
                                 active
                                   ? "bg-blue-50 dark:bg-blue-950/70 border-[#0052CC] text-[#0041A8] dark:text-blue-300 font-semibold"
                                   : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"

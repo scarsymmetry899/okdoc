@@ -55,9 +55,9 @@ export const INBOX_STATUS_META: Record<
   draft: {
     label: "Draft",
     edgeClass: "",
-    dotClass: "bg-amber-500",
+    dotClass: "bg-slate-400 dark:bg-slate-500",
     badgeClass:
-      "bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200 ring-1 ring-amber-200/80 dark:ring-amber-800/70",
+      "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200 ring-1 ring-slate-300/80 dark:ring-slate-700",
   },
   follow_up_today: {
     label: "Follow-up today",

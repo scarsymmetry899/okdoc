@@ -110,6 +110,25 @@ export interface PatientMessage {
   transcriptionEngine?: string;
 }
 
+export interface PatientPreConsultBrief {
+  vitalsSummary?: string;
+  allergies?: string;
+  chiefComplaintBrief?: string;
+  updatedAt?: string;
+}
+
+export interface ConsultationSessionRecord {
+  id: string;
+  startedAt: string;
+  completedAt: string;
+  durationSec: number;
+  transcript: string;
+  audioDataUrl?: string;
+  briefSnapshot?: string;
+  attachedReportTitles: string[];
+  mode: "in_person" | "teleconsult";
+}
+
 export interface PatientCase {
   id: string;
   shareToken: string;
@@ -129,6 +148,8 @@ export interface PatientCase {
   lastActivityAt: string;
   lastPreview: string;
   sampleDictations: { label: string; text: string }[];
+  patientBrief?: PatientPreConsultBrief;
+  consultationSessions?: ConsultationSessionRecord[];
   attachments: PatientAttachment[];
   messages: PatientMessage[];
   visits: VisitNote[];

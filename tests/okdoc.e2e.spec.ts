@@ -246,10 +246,64 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
       reviewSheet.getByText(/Check this|Check dose/i).first()
     ).toBeVisible();
 
-    // Ensure no horizontal scroll overflow on mobile
-    const overflowX = await page.evaluate(
+    // Ensure no horizontal scroll overflow on mobile (390px and narrow 320px)
+    const overflow390 = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth
     );
-    expect(overflowX).toBeFalsy();
+    expect(overflow390).toBeFalsy();
+
+    await page.setViewportSize({ width: 320, height: 568 });
+    const overflow320 = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(overflow320).toBeFalsy();
+  });
+
+  test("5. Record consultation from queue with patient brief, vitals, reports & doctor assessment handoff", async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (e) => pageErrors.push(e.message));
+
+    await page.goto("/");
+
+    // Start in-person consultation from queue card
+    await page.getByRole("button", { name: /Record consult/i }).first().click();
+    const consultDialog = page.getByRole("dialog", {
+      name: /Record In-Person Consultation/i,
+    });
+    await expect(consultDialog).toBeVisible();
+
+    // Update vitals + patient brief and click sample consultation recording
+    await consultDialog
+      .getByLabel(/Vitals/i)
+      .fill("BP 128/80 mmHg · Temp 98.4°F · SpO2 99%");
+    await consultDialog
+      .getByLabel(/Intake Brief for Doctor/i)
+      .fill("Walked in from queue with HbA1c 8.4% and Day 5 dressing photo.");
+    await consultDialog
+      .getByRole("button", { name: /Use sample consultation/i })
+      .click();
+
+    await consultDialog
+      .getByRole("button", { name: /Save & Ready for Doctor/i })
+      .click();
+
+    await expect(consultDialog).toBeHidden();
+    await expect(page.getByText(/Recorded Consult/i).first()).toBeVisible();
+    await expect(
+      page
+        .getByLabel("Patient Intake Brief and Consultation Assessment")
+        .getByText("BP 128/80 mmHg · Temp 98.4°F · SpO2 99%")
+    ).toBeVisible();
+
+    // Doctor dictation composer is pre-populated and Structure CTA becomes active
+    const dictationBox = page.getByLabel(/Hold Wispr Flow and speak naturally/i);
+    await expect(dictationBox).toHaveValue(/HbA1c 8\.4/i);
+    await expect(
+      page.getByRole("button", { name: /Structure & Prepare Summary/i })
+    ).toBeEnabled();
+
+    expect(pageErrors).toEqual([]);
   });
 });

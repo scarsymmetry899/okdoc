@@ -37,6 +37,14 @@ export function createSeedCases(): PatientCase[] {
       lastActivityAt: minsAgo(14),
       lastPreview:
         "Doctor saab, pair ke ghav pe halka dard hai, HbA1c 8.4 aaya hai...",
+      patientBrief: {
+        vitalsSummary: "BP 134/84 mmHg · Temp 98.4°F · SpO2 98% · Wt 74 kg",
+        allergies: "No known drug allergies (NKDA)",
+        chiefComplaintBrief:
+          "Day 5 diabetic foot ulcer check · mild ankle soreness · new HbA1c 8.4% & FBS 164 mg/dL uploaded",
+        updatedAt: minsAgo(20),
+      },
+      consultationSessions: [],
       sampleDictations: [
         {
           label: "Hinglish Tele-consult (Foot Ulcer + HbA1c)",
@@ -257,6 +265,14 @@ export function createSeedCases(): PatientCase[] {
       status: "draft",
       lastActivityAt: minsAgo(42),
       lastPreview: "Draft note ready · TSH 7.8, persistent dry cough 10 days",
+      patientBrief: {
+        vitalsSummary: "BP 118/76 mmHg · Temp 98.6°F · SpO2 99% · Wt 61 kg",
+        allergies: "No known allergies",
+        chiefComplaintBrief:
+          "10-day dry cough & fatigue; asking whether morning thyroid tablet dose needs titration after TSH 7.8",
+        updatedAt: minsAgo(55),
+      },
+      consultationSessions: [],
       sampleDictations: [
         {
           label: "Tenglish OPD (Thyroid + Dry Cough)",
@@ -479,6 +495,14 @@ export function createSeedCases(): PatientCase[] {
       lastActivityAt: minsAgo(110),
       lastPreview:
         "Day 7 platelets recovered to 1.68 Lakh · Ready for discharge advice",
+      patientBrief: {
+        vitalsSummary: "BP 112/72 mmHg · Afebrile 72h · SpO2 99% · HR 76 bpm",
+        allergies: "Avoid NSAIDs / Ibuprofen (post-dengue)",
+        chiefComplaintBrief:
+          "Day 7 post-dengue recovery review; platelet count improved to 1.68 Lakh/µL",
+        updatedAt: minsAgo(115),
+      },
+      consultationSessions: [],
       sampleDictations: [
         {
           label: "Discharge / Recovery Care Sheet",

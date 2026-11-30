@@ -1,9 +1,11 @@
 "use client";
 
 import {
+  Activity,
   ArrowLeft,
   CalendarClock,
   Check,
+  ClipboardPlus,
   Clock,
   Edit3,
   ExternalLink,
@@ -42,6 +44,7 @@ export function PatientWorkspace({
   onSelectVisitForReview,
   onOpenSendModal,
   onAddAttachment,
+  onStartConsultation,
   onBackMobile,
   dictationInputRef,
 }: {
@@ -53,6 +56,7 @@ export function PatientWorkspace({
   onSelectVisitForReview: (visit: VisitNote) => void;
   onOpenSendModal: (visit: VisitNote) => void;
   onAddAttachment: (att: PatientAttachment) => Promise<void>;
+  onStartConsultation: () => void;
   onBackMobile: () => void;
   dictationInputRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
@@ -223,7 +227,15 @@ export function PatientWorkspace({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onStartConsultation}
+              className="btn-tactile min-h-11 px-3.5 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_2px_8px_rgba(0,82,204,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] focus-visible:ring-offset-2"
+            >
+              <ClipboardPlus className="w-4 h-4" />
+              <span>Record Consultation</span>
+            </button>
             <button
               type="button"
               onClick={handleCopyShareLink}
@@ -231,12 +243,13 @@ export function PatientWorkspace({
             >
               {linkCopied ? (
                 <span key="copied" className="animate-state-swap inline-flex items-center gap-1.5">
-                  <Check className="w-4 h-4 text-emerald-600" /> Copied
+                  <Check className="w-4 h-4 text-emerald-600 animate-icon-swap" /> Copied
                 </span>
               ) : (
                 <span key="copy" className="animate-state-swap inline-flex items-center gap-1.5">
                   <Link2 className="w-4 h-4 text-[#0052CC] dark:text-blue-400" />{" "}
-                  Share patient link
+                  <span className="hidden sm:inline">Share patient link</span>
+                  <span className="sm:hidden">Share</span>
                 </span>
               )}
             </button>
@@ -244,7 +257,7 @@ export function PatientWorkspace({
               href={sharePath}
               target="_blank"
               title="Open patient care view"
-              className="btn-tactile min-h-11 px-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 ring-1 ring-blue-200/70 dark:ring-blue-800/50 text-xs font-semibold text-[#0041A8] dark:text-blue-300 inline-flex items-center gap-1.5 hover:bg-blue-100 dark:hover:bg-blue-950"
+              className="btn-tactile min-h-11 px-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 ring-1 ring-blue-200/70 dark:ring-blue-800/50 text-xs font-semibold text-[#0041A8] dark:text-blue-300 inline-flex items-center gap-1.5 hover:bg-blue-100 dark:hover:bg-blue-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
             >
               <span className="hidden sm:inline">Patient view</span>
               <ExternalLink className="w-4 h-4" />
@@ -254,8 +267,112 @@ export function PatientWorkspace({
       </header>
 
       {/* Scrollable Timeline */}
-      <div className="flex-1 overflow-y-auto okdoc-scroll px-4 sm:px-6 py-5">
-        <div className="max-w-4xl mx-auto space-y-6">
+      <div className="flex-1 overflow-y-auto okdoc-scroll px-4 sm:px-6 pt-5 pb-12">
+        <div className="max-w-4xl mx-auto space-y-5">
+          {/* Patient Pre-Consult Brief & Recorded Consultation Assessment */}
+          {(patientCase.patientBrief ||
+            (patientCase.consultationSessions &&
+              patientCase.consultationSessions.length > 0)) && (
+            <section
+              aria-label="Patient Intake Brief and Consultation Assessment"
+              className="tile-card rounded-2xl p-4 sm:p-5 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="h-7 w-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-[#0052CC] dark:text-blue-400 inline-flex items-center justify-center">
+                    <Activity className="w-4 h-4" />
+                  </span>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                    Patient Brief &amp; Assessment Intake
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={onStartConsultation}
+                  className="btn-tactile min-h-9 px-3 rounded-lg bg-slate-100/90 dark:bg-slate-800 text-xs font-semibold text-[#0052CC] dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+                >
+                  Update brief / record consult
+                </button>
+              </div>
+
+              {patientCase.patientBrief && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {patientCase.patientBrief.vitalsSummary && (
+                    <div className="rounded-xl bg-[#F8FAFC] dark:bg-slate-900/70 ring-1 ring-slate-900/5 dark:ring-white/5 px-3 py-2.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Vitals
+                      </p>
+                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 mt-0.5 tabular-nums">
+                        {patientCase.patientBrief.vitalsSummary}
+                      </p>
+                    </div>
+                  )}
+                  {patientCase.patientBrief.allergies && (
+                    <div className="rounded-xl bg-[#F8FAFC] dark:bg-slate-900/70 ring-1 ring-slate-900/5 dark:ring-white/5 px-3 py-2.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Allergies / Cautions
+                      </p>
+                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 mt-0.5">
+                        {patientCase.patientBrief.allergies}
+                      </p>
+                    </div>
+                  )}
+                  {patientCase.patientBrief.chiefComplaintBrief && (
+                    <div className="sm:col-span-2 rounded-xl bg-[#F4F8FF] dark:bg-blue-950/30 ring-1 ring-blue-200/60 dark:ring-blue-900/40 px-3 py-2.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0052CC] dark:text-blue-400">
+                        Queue Intake Brief
+                      </p>
+                      <p className="text-xs text-slate-700 dark:text-slate-200 mt-0.5 leading-relaxed max-w-[65ch]">
+                        {patientCase.patientBrief.chiefComplaintBrief}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {patientCase.consultationSessions &&
+                patientCase.consultationSessions.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    {patientCase.consultationSessions.slice(0, 2).map((cs) => (
+                      <div
+                        key={cs.id}
+                        className="rounded-xl bg-[#F4F8FF] dark:bg-blue-950/35 ring-1 ring-[#0052CC]/25 p-3 space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#0052CC] text-white text-[11px] font-semibold tabular-nums">
+                            Recorded Consult · {cs.durationSec}s
+                          </span>
+                          <span
+                            suppressHydrationWarning
+                            className="text-[11px] text-slate-500 tabular-nums"
+                          >
+                            {formatTimestamp(cs.completedAt)}
+                          </span>
+                        </div>
+                        {cs.audioDataUrl && (
+                          <audio
+                            controls
+                            preload="metadata"
+                            src={cs.audioDataUrl}
+                            className="w-full h-9"
+                            aria-label={`Replay recorded consultation for ${patientCase.name}`}
+                          />
+                        )}
+                        <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed max-w-[65ch]">
+                          {cs.transcript}
+                        </p>
+                        {cs.attachedReportTitles.length > 0 && (
+                          <p className="text-[11px] text-[#0041A8] dark:text-blue-300 font-medium">
+                            Reports ready: {cs.attachedReportTitles.join(" · ")}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+            </section>
+          )}
+
           {/* Modern Bento Records & Photos Tiles */}
           <section aria-label="Reports and Photos" className="space-y-2.5">
             <div className="flex items-center justify-between">
@@ -265,7 +382,7 @@ export function PatientWorkspace({
               <button
                 type="button"
                 onClick={() => setUploadOpen(true)}
-                className="btn-tactile min-h-9 px-3 rounded-xl text-xs font-semibold text-[#0052CC] dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 inline-flex items-center gap-1"
+                className="btn-tactile min-h-10 sm:min-h-9 px-3 rounded-xl text-xs font-semibold text-[#0052CC] dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
               >
                 <Plus className="w-3.5 h-3.5" /> Add PDF / photo
               </button>
@@ -290,7 +407,7 @@ export function PatientWorkspace({
                       <img
                         src={att.dataUrl}
                         alt={att.title}
-                        className="h-12 w-12 rounded-xl object-cover ring-1 ring-black/10 dark:ring-white/10 shrink-0"
+                        className="h-12 w-12 rounded-xl object-cover ring-1 ring-[oklch(0_0_0_/_0.1)] dark:ring-[oklch(1_0_0_/_0.1)] shrink-0"
                       />
                     ) : (
                       <span className="h-12 w-12 rounded-xl bg-gradient-to-br from-blue-50 to-blue-100/80 dark:from-blue-950/70 dark:to-blue-900/40 text-[#0052CC] dark:text-blue-400 ring-1 ring-blue-200/70 dark:ring-blue-800/40 flex items-center justify-center shrink-0">
@@ -428,14 +545,14 @@ export function PatientWorkspace({
                           <button
                             type="button"
                             onClick={() => onSelectVisitForReview(visit)}
-                            className="btn-tactile min-h-10 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800"
+                            className="btn-tactile min-h-10 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                           >
                             <Edit3 className="w-3.5 h-3.5" /> Review / Edit
                           </button>
                           <button
                             type="button"
                             onClick={() => onOpenSendModal(visit)}
-                            className="btn-tactile min-h-10 px-3.5 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_2px_6px_rgba(0,82,204,0.22)]"
+                            className="btn-tactile min-h-10 px-3.5 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_2px_6px_rgba(0,82,204,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                           >
                             <Send className="w-3.5 h-3.5" /> Send
                           </button>
@@ -555,7 +672,7 @@ export function PatientWorkspace({
                     handleTextChange(sample.text);
                     dictationInputRef.current?.focus();
                   }}
-                  className="btn-tactile text-xs font-semibold text-[#0052CC] dark:text-blue-400 px-2 py-0.5 rounded-lg bg-slate-100/80 dark:bg-slate-800/80 hover:bg-blue-50 dark:hover:bg-blue-950/50"
+                  className="btn-tactile min-h-9 sm:min-h-8 text-xs font-semibold text-[#0052CC] dark:text-blue-400 px-2.5 py-1 rounded-lg bg-slate-100/80 dark:bg-slate-800/80 hover:bg-blue-50 dark:hover:bg-blue-950/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                 >
                   Try sample dictation{patientCase.sampleDictations.length > 1 ? ` #${i + 1}` : ""}
                 </button>
@@ -604,7 +721,7 @@ export function PatientWorkspace({
                     ? "Stop voice recording"
                     : "Start voice recording"
                 }
-                className={`btn-tactile absolute right-2 bottom-2 min-h-11 min-w-11 rounded-xl inline-flex items-center justify-center disabled:opacity-50 ${
+                className={`btn-tactile absolute end-2 bottom-2 min-h-11 min-w-11 rounded-xl inline-flex items-center justify-center disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] ${
                   isRecording
                     ? "bg-[#DC2626] text-white animate-pulse shadow-[0_2px_10px_rgba(220,38,38,0.35)]"
                     : "bg-blue-50 dark:bg-slate-800 text-[#0052CC] dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-slate-700 ring-1 ring-blue-200/60 dark:ring-white/5"
@@ -612,7 +729,7 @@ export function PatientWorkspace({
               >
                 <span
                   key={isRecording ? "rec-off" : "rec-on"}
-                  className="animate-state-swap inline-flex"
+                  className="animate-icon-swap inline-flex"
                 >
                   {isRecording ? (
                     <MicOff className="w-4 h-4" />
@@ -627,7 +744,7 @@ export function PatientWorkspace({
               type="button"
               disabled={isOrganizing || !dictationText.trim()}
               onClick={onStructure}
-              className="btn-tactile min-h-12 sm:min-h-[52px] px-5 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-sm font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_4px_12px_rgba(0,82,204,0.28)] inline-flex items-center justify-center gap-2 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] focus-visible:ring-offset-2"
+              className="btn-tactile min-h-12 sm:min-h-[52px] px-5 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-sm font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_4px_12px_rgba(0,82,204,0.28)] inline-flex items-center justify-center gap-2 shrink-0 disabled:bg-slate-200/80 disabled:text-slate-400 disabled:shadow-none dark:disabled:bg-slate-800 dark:disabled:text-slate-500 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] focus-visible:ring-offset-2"
             >
               <Sparkles className="w-4 h-4" />
               <span>
