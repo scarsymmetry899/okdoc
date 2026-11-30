@@ -7,12 +7,14 @@ import {
   ClipboardPlus,
   FileText,
   Image as ImageIcon,
+  LogOut,
   Mic,
   Plus,
   RotateCcw,
   Search,
   Stethoscope,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   formatClockOnly,
@@ -48,9 +50,12 @@ interface ToastState {
 
 export function DoctorInbox({
   initialCases,
+  wisprFlowConfigured = false,
 }: {
   initialCases: PatientCase[];
+  wisprFlowConfigured?: boolean;
 }) {
+  const router = useRouter();
   const [cases, setCases] = useState<PatientCase[]>(initialCases);
   const [selectedCaseId, setSelectedCaseId] = useState<string>(
     initialCases[0]?.id || ""
@@ -72,6 +77,7 @@ export function DoctorInbox({
 
   const dictationInputRef = useRef<HTMLTextAreaElement | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const structuredEditedRef = useRef(false);
 
   const showToast = useCallback(
     (message: string, undo?: { caseId: string; visitId: string }) => {
@@ -135,23 +141,66 @@ export function DoctorInbox({
     });
   }, []);
 
+  const handleSignOut = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // redirect refresh regardless
+    }
+    router.refresh();
+  };
+
+  const syncLocalizedTranslations = useCallback(
+    async (
+      structured: StructuredClinicalNote,
+      patientName: string
+    ): Promise<StructuredClinicalNote> => {
+      if (!structuredEditedRef.current) return structured;
+      try {
+        const res = await fetch("/api/translate-note", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ structured, patientName }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.structured) {
+            structuredEditedRef.current = false;
+            return data.structured as StructuredClinicalNote;
+          }
+        }
+      } catch {
+        // graceful fallback preserving local rebuilds
+      }
+      return structured;
+    },
+    []
+  );
+
   const handleStructure = useCallback(async () => {
     if (!selectedCase || !currentDictation.trim() || isOrganizing) return;
     setIsOrganizing(true);
     setReviewOpen(true);
     try {
+      const existingDraftId =
+        activeVisit?.status === "draft"
+          ? activeVisit.id
+          : selectedCase.visits.find((v) => v.status === "draft")?.id;
+
       const res = await fetch("/api/structure", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           caseId: selectedCase.id,
           rawDictation: currentDictation,
+          visitId: existingDraftId,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Structuring failed");
       updateCaseInState(data.patientCase);
       setActiveVisit(data.visit);
+      structuredEditedRef.current = false;
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "Could not structure note"
@@ -160,14 +209,26 @@ export function DoctorInbox({
     } finally {
       setIsOrganizing(false);
     }
-  }, [selectedCase, currentDictation, isOrganizing, updateCaseInState, showToast]);
+  }, [
+    selectedCase,
+    currentDictation,
+    isOrganizing,
+    activeVisit,
+    updateCaseInState,
+    showToast,
+  ]);
 
   const handleSaveDraft = useCallback(async () => {
     if (!selectedCase || !activeVisit) return;
     setSavingDraft(true);
     try {
+      const syncedStructured = await syncLocalizedTranslations(
+        activeVisit.structured,
+        selectedCase.name
+      );
       const visitToSave: VisitNote = {
         ...activeVisit,
+        structured: syncedStructured,
         status: activeVisit.status === "sent" ? "saved" : "draft",
       };
       const res = await fetch(`/api/cases/${selectedCase.id}`, {
@@ -188,17 +249,27 @@ export function DoctorInbox({
     } finally {
       setSavingDraft(false);
     }
-  }, [selectedCase, activeVisit, updateCaseInState, showToast]);
+  }, [
+    selectedCase,
+    activeVisit,
+    syncLocalizedTranslations,
+    updateCaseInState,
+    showToast,
+  ]);
 
   const handleApproveAndSend = useCallback(async () => {
     if (!selectedCase || !activeVisit) return;
     setSavingDraft(true);
     try {
+      const syncedStructured = await syncLocalizedTranslations(
+        activeVisit.structured,
+        selectedCase.name
+      );
       const approvedVisit: VisitNote = {
         ...activeVisit,
         status: "saved",
         structured: {
-          ...activeVisit.structured,
+          ...syncedStructured,
           doctorApproved: true,
         },
       };
@@ -220,7 +291,13 @@ export function DoctorInbox({
     } finally {
       setSavingDraft(false);
     }
-  }, [selectedCase, activeVisit, updateCaseInState, showToast]);
+  }, [
+    selectedCase,
+    activeVisit,
+    syncLocalizedTranslations,
+    updateCaseInState,
+    showToast,
+  ]);
 
   const handleUndoSend = async (caseId: string, visitId: string) => {
     try {
@@ -363,18 +440,23 @@ export function DoctorInbox({
       setIsOrganizing(true);
       setReviewOpen(true);
       try {
+        const existingDraftId = updatedCase.visits.find(
+          (v) => v.status === "draft"
+        )?.id;
         const sRes = await fetch("/api/structure", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             caseId: updatedCase.id,
             rawDictation: combinedForDoctor,
+            visitId: existingDraftId,
           }),
         });
         const sData = await sRes.json();
         if (!sRes.ok) throw new Error(sData.error || "Structuring failed");
         updateCaseInState(sData.patientCase);
         setActiveVisit(sData.visit);
+        structuredEditedRef.current = false;
         showToast("Consultation recorded & structured for assessment");
       } catch (err) {
         showToast(
@@ -455,6 +537,16 @@ export function DoctorInbox({
               <span className="sm:hidden">New case</span>
             </button>
             <ThemeToggle />
+            <button
+              type="button"
+              onClick={handleSignOut}
+              title="Sign out of doctor studio"
+              aria-label="Sign out"
+              className="btn-tactile min-h-11 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+            >
+              <LogOut className="w-4 h-4" />
+              <span className="hidden sm:inline">Sign out</span>
+            </button>
           </div>
         </div>
       </header>
@@ -709,6 +801,7 @@ export function DoctorInbox({
               onStructure={handleStructure}
               onSelectVisitForReview={(visit) => {
                 setActiveVisit(visit);
+                structuredEditedRef.current = false;
                 setReviewOpen(true);
               }}
               onOpenSendModal={(visit) => setSendModalVisit(visit)}
@@ -716,6 +809,7 @@ export function DoctorInbox({
               onStartConsultation={() => setConsultCaseId(selectedCase.id)}
               onBackMobile={() => setMobileView("inbox")}
               dictationInputRef={dictationInputRef}
+              wisprFlowConfigured={wisprFlowConfigured}
             />
           ) : (
             <div className="flex-1 flex items-center justify-center p-8 text-center">
@@ -735,6 +829,7 @@ export function DoctorInbox({
           onClose={() => setReviewOpen(false)}
           onChangeStructured={(nextStructured: StructuredClinicalNote) => {
             if (!activeVisit) return;
+            structuredEditedRef.current = true;
             setActiveVisit({
               ...activeVisit,
               structured: nextStructured,
@@ -771,19 +866,29 @@ export function DoctorInbox({
         patientCase={selectedCase}
         visit={sendModalVisit}
         onClose={() => setSendModalVisit(null)}
-        onDispatched={({ updatedCase, visitId, channelLabel, sentAt }) => {
+        onDispatched={({
+          updatedCase,
+          visitId,
+          channelLabel,
+          sentAt,
+          markSent,
+        }) => {
           updateCaseInState(updatedCase);
           const updatedVisit = updatedCase.visits.find((v) => v.id === visitId);
           if (updatedVisit) {
             setActiveVisit(updatedVisit);
             setSendModalVisit(updatedVisit);
           }
-          showToast(
-            `Sent to ${updatedCase.name} on ${channelLabel} · ${formatClockOnly(
-              sentAt
-            )}`,
-            { caseId: updatedCase.id, visitId }
-          );
+          if (markSent !== false) {
+            showToast(
+              `Sent to ${updatedCase.name} on ${channelLabel} · ${formatClockOnly(
+                sentAt
+              )}`,
+              { caseId: updatedCase.id, visitId }
+            );
+          } else {
+            showToast(`${channelLabel} prepared · status remains Draft until sent`);
+          }
         }}
       />
 

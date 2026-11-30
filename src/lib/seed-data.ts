@@ -20,7 +20,7 @@ export function createSeedCases(): PatientCase[] {
   return [
     {
       id: "case-ramesh-kumar",
-      shareToken: "ramesh-kumar-opd",
+      shareToken: "ramesh-kumar-4f8b2a9c1e6d",
       name: "Ramesh Kumar",
       age: 54,
       gender: "M",
@@ -259,7 +259,7 @@ export function createSeedCases(): PatientCase[] {
     },
     {
       id: "case-lakshmi-devi",
-      shareToken: "lakshmi-devi-opd",
+      shareToken: "lakshmi-devi-9d3c7e1a5b82",
       name: "Lakshmi Devi",
       age: 42,
       gender: "F",
@@ -493,7 +493,7 @@ export function createSeedCases(): PatientCase[] {
     },
     {
       id: "case-ananya-sharma",
-      shareToken: "ananya-sharma-tele",
+      shareToken: "ananya-sharma-2c8e6f4a9d71",
       name: "Ananya Sharma",
       age: 29,
       gender: "F",

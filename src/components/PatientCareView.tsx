@@ -205,7 +205,14 @@ export function PatientCareView({
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const durationRef = useRef<number>(0);
 
-  const latestVisit = patientCase.visits[0] || null;
+  const approvedVisits = useMemo(
+    () =>
+      patientCase.visits.filter(
+        (v) => v.status === "sent" || v.structured.doctorApproved
+      ),
+    [patientCase.visits]
+  );
+  const latestVisit = approvedVisits[0] || null;
   const summary =
     latestVisit?.structured.summaries[language] ||
     latestVisit?.structured.summaries.en ||
@@ -233,6 +240,44 @@ export function PatientCareView({
   }, [summary]);
 
   const handleSetMedicineReminders = () => {
+    const customSlots: {
+      label: string;
+      hour24: number;
+      minute: number;
+      medicines: string[];
+    }[] = [];
+
+    if (summary) {
+      for (const m of summary.medicineGuide) {
+        if (!m.reminderTimes) continue;
+        const tokens = m.reminderTimes.split(/[,;/]+/);
+        for (const tok of tokens) {
+          const match = tok.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
+          if (!match) continue;
+          let hour24 = Number(match[1]);
+          const minute = match[2] ? Number(match[2]) : 0;
+          const meridiem = match[3].toLowerCase();
+          if (meridiem === "pm" && hour24 < 12) hour24 += 12;
+          if (meridiem === "am" && hour24 === 12) hour24 = 0;
+
+          const existing = customSlots.find(
+            (s) => s.hour24 === hour24 && s.minute === minute
+          );
+          const entry = `${m.name} (${m.dose}) · ${m.relationText}`;
+          if (existing) {
+            existing.medicines.push(entry);
+          } else {
+            customSlots.push({
+              label: `Custom ${tok.trim()}`,
+              hour24,
+              minute,
+              medicines: [entry],
+            });
+          }
+        }
+      }
+    }
+
     downloadMedicineRemindersIcs({
       patientName: patientCase.name,
       doctorName: patientCase.doctorName,
@@ -241,26 +286,27 @@ export function PatientCareView({
           label: "Morning",
           hour24: 8,
           minute: 0,
-          medicines: groupedMedicines.morning.map(
-            (m) => `${m.name} (${m.dose}) · ${m.relationText}`
-          ),
+          medicines: groupedMedicines.morning
+            .filter((m) => !m.reminderTimes)
+            .map((m) => `${m.name} (${m.dose}) · ${m.relationText}`),
         },
         {
           label: "Afternoon",
           hour24: 13,
           minute: 30,
-          medicines: groupedMedicines.afternoon.map(
-            (m) => `${m.name} (${m.dose}) · ${m.relationText}`
-          ),
+          medicines: groupedMedicines.afternoon
+            .filter((m) => !m.reminderTimes)
+            .map((m) => `${m.name} (${m.dose}) · ${m.relationText}`),
         },
         {
           label: "Night",
           hour24: 21,
           minute: 0,
-          medicines: groupedMedicines.night.map(
-            (m) => `${m.name} (${m.dose}) · ${m.relationText}`
-          ),
+          medicines: groupedMedicines.night
+            .filter((m) => !m.reminderTimes)
+            .map((m) => `${m.name} (${m.dose}) · ${m.relationText}`),
         },
+        ...customSlots,
       ],
     });
     setRemindersSaved(true);
@@ -363,8 +409,23 @@ export function PatientCareView({
 
         setIsTranscribing(true);
         try {
-          const wavBase64 = await blobTo16kHzWavBase64(blob);
-          const audioUrl = `data:audio/wav;base64,${wavBase64}`;
+          let audioBase64 = "";
+          let audioMime = "audio/wav";
+          let audioUrl = "";
+
+          try {
+            audioBase64 = await blobTo16kHzWavBase64(blob);
+            audioUrl = `data:audio/wav;base64,${audioBase64}`;
+          } catch {
+            audioMime = blob.type || "audio/webm";
+            audioUrl = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result));
+              reader.onerror = () => reject(new Error("Audio read failed"));
+              reader.readAsDataURL(blob);
+            });
+            audioBase64 = audioUrl.split(",")[1] || "";
+          }
           setRecordedAudioUrl(audioUrl);
           setRecordedDuration(durationRef.current || 1);
 
@@ -372,10 +433,11 @@ export function PatientCareView({
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              audioBase64: wavBase64,
-              mimeType: "audio/wav",
+              audioBase64,
+              mimeType: audioMime,
               patientName: patientCase.name,
               existingText: problemText,
+              shareToken: patientCase.shareToken,
             }),
           });
           if (res.ok) {
@@ -839,13 +901,13 @@ export function PatientCareView({
             </div>
           )}
 
-          {patientCase.visits.length > 0 && (
+          {approvedVisits.length > 0 && (
             <div className="space-y-2.5 pt-2">
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 {t.pastNotes}
               </p>
               <div className="space-y-2.5">
-                {patientCase.visits.map((v) => {
+                {approvedVisits.map((v) => {
                   const meta = VISIT_STATUS_META[v.status];
                   const localized =
                     v.structured.summaries[language] ||
@@ -1026,6 +1088,7 @@ export function PatientCareView({
         onUpload={handlePatientUploadReport}
         uploadedBy="patient"
         patientName={patientCase.name}
+        shareToken={patientCase.shareToken}
       />
     </div>
   );

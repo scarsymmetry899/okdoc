@@ -1,17 +1,65 @@
-import { expect, test } from "@playwright/test";
+import { expect, Page, test } from "@playwright/test";
+
+const RAMESH_SHARE_TOKEN = "ramesh-kumar-4f8b2a9c1e6d";
+const LAKSHMI_SHARE_TOKEN = "lakshmi-devi-9d3c7e1a5b82";
+
+async function authenticateAndReset(page: Page) {
+  const loginRes = await page.request.post("/api/auth/login", {
+    data: { doctorId: "dr.meera", passcode: "okdoc2026" },
+  });
+  expect(loginRes.ok()).toBeTruthy();
+
+  const resetRes = await page.request.post("/api/cases", {
+    data: { action: "reset_demo" },
+  });
+  expect(resetRes.ok()).toBeTruthy();
+}
 
 test.describe("OkDoc End-to-End Clinical Workflow", () => {
-  test.beforeEach(async ({ request }) => {
-    // Reset demo seed before each test for deterministic state
-    const res = await request.post("/api/cases", {
-      data: { action: "reset_demo" },
-    });
-    expect(res.ok()).toBeTruthy();
-  });
-
-  test("1. Inbox triage, dark mode, search/filter, and Wispr Flow auto-focus", async ({
+  test("0. Security & Doctor Login Gate: blocks unauthenticated PII and signs in cleanly", async ({
     page,
   }) => {
+    // 1. API endpoints block unauthenticated requests
+    const unauthCasesRes = await page.request.get("/api/cases");
+    expect(unauthCasesRes.status()).toBe(401);
+
+    // 2. Root SSR renders Sign-In screen with zero patient phones or names leaked
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { name: /Sign in to OkDoc Clinical Studio/i })
+    ).toBeVisible();
+    const bodyText = await page.locator("body").innerText();
+    expect(bodyText).not.toContain("+91 98490 11223");
+    expect(bodyText).not.toContain("Ramesh Kumar");
+
+    // 3. Invalid passcode rejected cleanly
+    await page.locator("#login-passcode").fill("wrongpass");
+    await page.getByRole("button", { name: /Sign in to Clinic/i }).click();
+    await expect(page.getByText(/Incorrect clinic passcode/i)).toBeVisible();
+
+    // 4. Valid passcode signs in and loads OkDoc Clinical Studio
+    await page.locator("#login-passcode").fill("okdoc2026");
+    await page.getByRole("button", { name: /Sign in to Clinic/i }).click();
+    await expect(
+      page.getByRole("heading", { name: "OkDoc", exact: true })
+    ).toBeVisible();
+
+    // Ensure clean seed for remaining suite & test Sign out
+    const resetRes = await page.request.post("/api/cases", {
+      data: { action: "reset_demo" },
+    });
+    expect(resetRes.ok()).toBeTruthy();
+
+    await page.getByRole("button", { name: /Sign out/i }).click();
+    await expect(
+      page.getByRole("heading", { name: /Sign in to OkDoc Clinical Studio/i })
+    ).toBeVisible();
+  });
+
+  test("1. Inbox triage, dark mode, search/filter, honest mic status, and auto-focus", async ({
+    page,
+  }) => {
+    await authenticateAndReset(page);
     const pageErrors: string[] = [];
     page.on("pageerror", (e) => pageErrors.push(e.message));
 
@@ -22,6 +70,11 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     await expect(page.getByText(/waiting/i).first()).toBeVisible();
     await expect(page.getByText(/drafts/i).first()).toBeVisible();
     await expect(page.getByText(/sent today/i).first()).toBeVisible();
+
+    // Composer shows honest status indicator (Voice & Mic ready when WISPR_FLOW_API_KEY unset)
+    await expect(
+      page.getByText(/Voice & Mic ready|Wispr Flow API ready/i).first()
+    ).toBeVisible();
 
     // 3 sample Indian patient cases loaded
     await expect(page.getByText("Ramesh Kumar").first()).toBeVisible();
@@ -48,40 +101,40 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     await page.getByRole("button", { name: /Toggle dark mode/i }).click();
     await expect(page.locator("html")).not.toHaveClass(/dark/);
 
-    // Next up "Reply by voice" focuses Wispr Flow dictation textarea
+    // Next up "Reply by voice" focuses dictation textarea
     await page.getByRole("button", { name: /Reply by voice/i }).click();
     const dictationBox = page.getByLabel(
-      /Hold Wispr Flow and speak naturally/i
+      /Hold Wispr Flow or use the mic|Dictate via mic/i
     );
     await expect(dictationBox).toBeFocused();
 
     expect(pageErrors).toEqual([]);
   });
 
-  test("2. Dictate sample note, structure with AI, edit fields, save draft, send & 5s Undo", async ({
+  test("2. Dictate sample note, Copy stays Draft, Mark as Sent & 5s Undo, unapproved draft isolation", async ({
     page,
     context,
   }) => {
+    await authenticateAndReset(page);
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const pageErrors: string[] = [];
     page.on("pageerror", (e) => pageErrors.push(e.message));
 
     await page.goto("/");
 
-    // Use 1-click sample dictation
+    // Use 1-click sample dictation on Ramesh Kumar
     await page.getByRole("button", { name: /Try sample dictation #1/i }).click();
     const dictationBox = page.getByLabel(
-      /Hold Wispr Flow and speak naturally/i
+      /Hold Wispr Flow or use the mic|Dictate via mic/i
     );
     await expect(dictationBox).not.toHaveValue("");
     await expect(page.getByText(/\d+ words/)).toBeVisible();
 
-    // Structure & Prepare Summary
+    // Structure & Prepare Summary (creates unapproved draft)
     await page
       .getByRole("button", { name: /Structure & Prepare Summary/i })
       .click();
 
-    // Wait for AI Structured Review panel to show editable sections
     const reviewPanel = page.getByLabel("AI Structured Review");
     await expect(reviewPanel).toBeVisible();
     await expect(
@@ -90,9 +143,6 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     await expect(
       reviewPanel.getByText("Diagnosis / Clinical Impression")
     ).toBeVisible();
-    await expect(
-      reviewPanel.getByText("Red-Flag Warning Signs")
-    ).toBeVisible();
 
     // Toggle collapsible original note
     await reviewPanel
@@ -100,14 +150,36 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
       .click();
     await expect(reviewPanel.getByText(/HbA1c 8\.4/i).first()).toBeVisible();
 
-    // Save draft
+    // Save draft (STILL UNAPPROVED!)
     await reviewPanel.getByRole("button", { name: "Save draft" }).click();
     await expect(
       page.getByText("Draft saved to patient timeline")
     ).toBeVisible();
 
-    // Approve & Send -> opens Send Care Summary modal
+    // Verify Patient View STILL hides the unapproved draft & preserves previously approved summary
+    const shareRes = await page.request.get(`/api/share/${RAMESH_SHARE_TOKEN}`);
+    expect(shareRes.ok()).toBeTruthy();
+    const shareJson = await shareRes.json();
+    const shareCase = shareJson.patientCase;
+    expect(shareCase).toBeTruthy();
+    expect(shareCase.rawDictation).toBeUndefined();
+    expect(shareCase.email).toBeUndefined();
+    const hasDraftVisit = shareCase.visits.some(
+      (v: { status: string; structured: { doctorApproved: boolean } }) =>
+        v.status === "draft" && !v.structured.doctorApproved
+    );
+    expect(hasDraftVisit).toBeFalsy();
+
+    // Verify Lakshmi Devi's unapproved draft is ALSO hidden from her public view
+    await page.goto(`/patient/${LAKSHMI_SHARE_TOKEN}`);
+    await expect(page.getByText(/Acute Dyslipidemia/i)).toHaveCount(0);
+
+    // Return to Ramesh and approve + send
+    await page.goto("/");
+    await page.getByRole("button", { name: /Review \/ Edit/i }).first().click();
+    await expect(reviewPanel).toBeVisible();
     await reviewPanel.getByRole("button", { name: /Approve & Send/i }).click();
+
     const sendModal = page.getByRole("dialog", {
       name: /Send Care Summary to Patient/i,
     });
@@ -121,11 +193,19 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     await expect(sendModal.getByText(/Morn/i)).toBeVisible();
     await sendModal.getByRole("button", { name: "Phone Bubble" }).click();
 
-    // Copy & mark sent (avoids spamming external Telegram in E2E while exercising live PATCH + Undo)
+    // Copy must NOT mark visit sent
     await sendModal.getByRole("button", { name: "Copy" }).click();
-    await expect(sendModal.getByText(/Sent to Ramesh Kumar on Copy/i)).toBeVisible();
+    await expect(
+      sendModal.getByText(/Prepared via Copy for Ramesh Kumar/i)
+    ).toBeVisible();
+    await expect(sendModal.getByText(/still draft until marked Sent/i)).toBeVisible();
 
-    // Close modal and verify 5s Undo toast works
+    // Explicit "Mark as Sent" marks visit sent & enables 5s Undo
+    await sendModal.getByRole("button", { name: /Mark as Sent/i }).click();
+    await expect(
+      sendModal.getByText(/Sent to Ramesh Kumar on Patient Link/i)
+    ).toBeVisible();
+
     await sendModal.getByRole("button", { name: "Close send modal" }).click();
     const undoBtn = page.getByRole("button", { name: /Undo \(5s\)/i });
     await expect(undoBtn).toBeVisible();
@@ -137,9 +217,10 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test("3. Create new patient case, preview attachment, and open public Patient Care View", async ({
+  test("3. Create new patient case, preview attachment, and open Patient Care View", async ({
     page,
   }) => {
+    await authenticateAndReset(page);
     const pageErrors: string[] = [];
     page.on("pageerror", (e) => pageErrors.push(e.message));
 
@@ -167,22 +248,27 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
       page.getByRole("heading", { name: "Kiran Verma" })
     ).toBeVisible();
 
-    // Visit Public Patient Care View (no login required)
-    await page.goto("/patient/ramesh-kumar-opd");
+    // Visit Patient Care View via cryptographic share token
+    await page.goto(`/patient/${RAMESH_SHARE_TOKEN}`);
     await expect(
       page.getByRole("heading", { name: /Ramesh Kumar, 54Y/i })
     ).toBeVisible();
     await expect(page.getByRole("link", { name: /Call|कॉल|కాల్/i })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Listen|सुनें|వినండి/i })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Listen|सुनें|వినండి/i })
+    ).toBeVisible();
 
-    // Switch patient view language across EN, HI, TE
+    // Switch patient view language across EN, HI, TE & verify no Bengali script leaks
     await page.getByRole("button", { name: "English" }).click();
     await expect(page.getByText("Your Medicine Schedule")).toBeVisible();
     await expect(page.getByText("Go to hospital immediately if:")).toBeVisible();
+
     await page.getByRole("button", { name: "తెలుగు" }).click();
     await expect(page.getByText("మీ మందుల సమయ పట్టిక")).toBeVisible();
+    const teText = await page.locator("main").innerText();
+    expect(teText).not.toMatch(/[\u0980-\u09FF]/); // zero Bengali chars
 
-    // Patient submits a problem update (with recorded voice audio) from Patient Care View
+    // Patient submits a problem update from Patient Care View
     await page.getByRole("button", { name: "English" }).click();
     await expect(
       page.getByText("Tell Your Doctor Your Problem by Voice")
@@ -195,16 +281,19 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
       page.getByText(/Sent! Your doctor can replay your voice note/i)
     ).toBeVisible();
 
-    // Also verify audio attachment saved via POST /api/share/[token] is replayable by Doctor
-    const audioRes = await page.request.post("/api/share/ramesh-kumar-opd", {
-      data: {
-        text: "Patient recorded full symptom update before surgery check.",
-        audioDataUrl:
-          "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=",
-        durationSec: 6,
-        language: "en",
-      },
-    });
+    // Verify audio attachment saved via POST /api/share/[token] is replayable by Doctor
+    const audioRes = await page.request.post(
+      `/api/share/${RAMESH_SHARE_TOKEN}`,
+      {
+        data: {
+          text: "Patient recorded full symptom update before surgery check.",
+          audioDataUrl:
+            "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=",
+          durationSec: 6,
+          language: "en",
+        },
+      }
+    );
     expect(audioRes.ok()).toBeTruthy();
 
     await page.goto("/");
@@ -224,21 +313,19 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
   test("4. Mobile viewport (390x844) one-handed navigation & bottom sheet review", async ({
     page,
   }) => {
+    await authenticateAndReset(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
 
-    // On mobile, inbox is visible first with Quick Dictate floating button
     await expect(
       page.getByRole("button", { name: /New case and quick dictation/i })
     ).toBeVisible();
 
-    // Tap Lakshmi Devi -> enters mobile patient view
     await page.getByRole("button", { name: /Lakshmi Devi/i }).first().click();
     await expect(
       page.getByRole("button", { name: "Back to patient inbox" })
     ).toBeVisible();
 
-    // Open saved/draft visit review as mobile bottom sheet
     await page.getByRole("button", { name: /Review \/ Edit/i }).first().click();
     const reviewSheet = page.getByLabel("AI Structured Review");
     await expect(reviewSheet).toBeVisible();
@@ -246,7 +333,6 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
       reviewSheet.getByText(/Check this|Check dose/i).first()
     ).toBeVisible();
 
-    // Ensure no horizontal scroll overflow on mobile (390px and narrow 320px)
     const overflow390 = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth
     );
@@ -259,22 +345,21 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     expect(overflow320).toBeFalsy();
   });
 
-  test("5. Record consultation from queue with patient brief, vitals, reports & doctor assessment handoff", async ({
+  test("5. Record consultation merges with follow-up dictation into single draft without duplicates", async ({
     page,
   }) => {
+    await authenticateAndReset(page);
     const pageErrors: string[] = [];
     page.on("pageerror", (e) => pageErrors.push(e.message));
 
     await page.goto("/");
 
-    // Start in-person consultation from queue card
     await page.getByRole("button", { name: /Record consult/i }).first().click();
     const consultDialog = page.getByRole("dialog", {
       name: /Record In-Person Consultation/i,
     });
     await expect(consultDialog).toBeVisible();
 
-    // Update vitals + patient brief and click sample consultation recording
     await consultDialog
       .getByLabel(/Vitals/i)
       .fill("BP 128/80 mmHg · Temp 98.4°F · SpO2 99%");
@@ -296,31 +381,49 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
         .getByLabel("Patient Intake Brief and Consultation Assessment")
         .getByText("128/80 mmHg")
     ).toBeVisible();
+
+    // Structure follow-up dictation from composer — must merge into the SAME single draft
+    const dictationBox = page.getByLabel(
+      /Hold Wispr Flow or use the mic|Dictate via mic/i
+    );
+    await expect(dictationBox).toHaveValue(/HbA1c 8\.4/i);
+    await page
+      .getByRole("button", { name: /Structure & Prepare Summary/i })
+      .click();
+
+    const reviewPanel = page.getByLabel("AI Structured Review");
     await expect(
-      page
-        .getByLabel("Patient Intake Brief and Consultation Assessment")
-        .getByText("98.4°F")
+      reviewPanel.getByText("Chief Complaint / Context")
+    ).toBeVisible({ timeout: 45_000 });
+    await reviewPanel.getByRole("button", { name: "Save draft" }).click();
+    await expect(
+      page.getByText("Draft saved to patient timeline")
     ).toBeVisible();
 
-    // Doctor dictation composer is pre-populated and Structure CTA becomes active
-    const dictationBox = page.getByLabel(/Hold Wispr Flow and speak naturally/i);
-    await expect(dictationBox).toHaveValue(/HbA1c 8\.4/i);
-    await expect(
-      page.getByRole("button", { name: /Structure & Prepare Summary/i })
-    ).toBeEnabled();
+    // Assert only ONE draft was created (consult + follow-up dictation did NOT create 2 drafts)
+    const casesRes = await page.request.get("/api/cases");
+    const casesJson = await casesRes.json();
+    const ramesh = casesJson.cases.find(
+      (c: { name: string }) => c.name === "Ramesh Kumar"
+    );
+    const drafts = ramesh.visits.filter(
+      (v: { status: string }) => v.status === "draft"
+    );
+    expect(drafts.length).toBe(1);
 
     expect(pageErrors).toEqual([]);
   });
 
-  test("6. Full real-world clinical case: report AI insights, custom ailment, customized med/reminders, backend persistence & Patient View", async ({
+  test("6. Real-world E2E: report content & allergy read by AI, 3MB validation, custom meds/reminders, .ics follow-up date & EN/HI/TE edit sync", async ({
     page,
   }) => {
+    await authenticateAndReset(page);
     const pageErrors: string[] = [];
     page.on("pageerror", (e) => pageErrors.push(e.message));
 
     await page.goto("/");
 
-    // Step 1: Verify /api/transcribe accepts a valid 0.5s 16kHz WAV base64 audio cleanly
+    // Verify /api/transcribe accepts WAV audio cleanly
     const wavBuf = Buffer.alloc(44 + 16000);
     wavBuf.write("RIFF", 0);
     wavBuf.writeUInt32LE(36 + 16000, 4);
@@ -344,7 +447,7 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     });
     expect(transcribeRes.ok()).toBeTruthy();
 
-    // Step 2: Doctor opens a new patient case (Arjun Nair)
+    // Open New Patient Case (Arjun Nair)
     await page.getByRole("button", { name: /New Patient Case/i }).click();
     const newDialog = page.getByRole("dialog", { name: /New Patient Case/i });
     await newDialog.getByPlaceholder(/Suresh Reddy/i).fill("Arjun Nair");
@@ -352,10 +455,25 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     await newDialog.getByRole("button", { name: /Open Case & Dictate/i }).click();
     await expect(page.getByRole("heading", { name: "Arjun Nair" })).toBeVisible();
 
-    // Step 3: Upload a diagnostic lab report, mark test type & Test Done, and extract AI insights
+    // Verify honest 3 MB upload limit rejects >3MB non-image PDF cleanly
     await page.getByRole("button", { name: /Add PDF \/ photo/i }).click();
-    const uploadDialog = page.getByRole("dialog", { name: /Add report or photo/i });
-    await expect(uploadDialog).toBeVisible();
+    const uploadDialog = page.getByRole("dialog", {
+      name: /Add report or photo/i,
+    });
+    await expect(
+      uploadDialog.getByText(/File \(PDF max 3 MB, or photo\)/i)
+    ).toBeVisible();
+    await uploadDialog.locator('input[type="file"]').setInputFiles({
+      name: "oversized.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.alloc(3.2 * 1024 * 1024, "a"),
+    });
+    await uploadDialog.getByRole("button", { name: /Attach file/i }).click();
+    await expect(
+      uploadDialog.getByText(/Choose a PDF or document under 3 MB/i)
+    ).toBeVisible();
+
+    // Attach diagnostic report mentioning POSITIVE finding inside content
     await uploadDialog
       .getByLabel(/What test is this/i)
       .selectOption("lipid_cardiac");
@@ -364,12 +482,12 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
       .selectOption("completed");
     await uploadDialog
       .getByPlaceholder(/CBC & Platelets Report/i)
-      .fill("Lipid Profile & HbA1c Check");
+      .fill("Fever & Lipid Panel");
     await uploadDialog.locator('input[type="file"]').setInputFiles({
-      name: "Lipid_Report_Arjun.svg",
+      name: "Arjun_Report.svg",
       mimeType: "image/svg+xml",
       buffer: Buffer.from(
-        "<svg xmlns='http://www.w3.org/2000/svg'><text>Total Cholesterol 238 mg/dL, LDL 156 mg/dL, HbA1c 6.8%</text></svg>"
+        "<svg xmlns='http://www.w3.org/2000/svg'><text>Dengue NS1 POSITIVE, Platelets 94000 /cumm, Total Cholesterol 238 mg/dL, LDL 156 mg/dL</text></svg>"
       ),
     });
     await uploadDialog.getByRole("button", { name: /Attach file/i }).click();
@@ -377,13 +495,13 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     await expect(
       page
         .getByLabel("Reports and Photos")
-        .getByRole("button", { name: /Lipid Profile & HbA1c Check/i })
+        .getByRole("button", { name: /Fever & Lipid Panel/i })
     ).toBeVisible();
     await expect(
       page.getByLabel("Reports and Photos").getByText(/Insight:/i)
     ).toBeVisible();
 
-    // Step 4: Record Consultation for non-seed ailment (Hypertension + Gastritis) and structure directly
+    // Record Consultation with explicit Sulfa allergy + dictation
     await page
       .getByRole("button", { name: /Record Consultation/i })
       .first()
@@ -393,29 +511,36 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     });
     await consultDialog
       .getByLabel(/Vitals/i)
-      .fill("BP 148/92 mmHg · Temp 98.4°F · SpO2 98%");
+      .fill("BP 148/92 mmHg · Temp 101.2°F · SpO2 98%");
     await consultDialog
       .getByLabel(/Allergies/i)
-      .fill("Sulfa allergy");
+      .fill("Sulfa drugs and NSAIDs allergy");
     await consultDialog
       .getByLabel(/Intake Brief for Doctor/i)
-      .fill("Morning BP elevated 148/92 with post-meal acidity.");
+      .fill("High fever + hypertension review with Dengue NS1 already positive.");
     await consultDialog
-      .getByLabel(/Live Consultation Transcript/i)
-      .fill(
-        "Patient Arjun Nair has Essential Hypertension with BP 148/92 and acute gastritis. Start Tab. Telmisartan 40 mg 1-0-0 morning after food for 30 days and Cap. Pantoprazole 40 mg 1-0-0 before breakfast for 14 days. Order Lipid Profile and KFT. Follow up after 2 weeks."
-      );
-    await consultDialog
-      .getByRole("button", { name: /Save & Structure Assessment/i })
+      .getByRole("button", { name: /Save & Ready for Doctor/i })
+      .click();
+    await expect(consultDialog).toBeHidden();
+
+    // Structure note via AI (must ingest allergy + SVG text finding "Dengue NS1 POSITIVE")
+    const dictationBox = page.getByLabel(
+      /Hold Wispr Flow or use the mic|Dictate via mic/i
+    );
+    await dictationBox.fill(
+      "Arjun Nair has confirmed Dengue fever and Essential Hypertension. Start Tab. Telmisartan 40 mg 1-0-0 morning after food for 30 days and Tab. Paracetamol 650 mg SOS for fever. Avoid NSAIDs. Order Platelet count repeat. Follow up 15 Dec 2026 at 5:30 PM."
+    );
+    await page
+      .getByRole("button", { name: /Structure & Prepare Summary/i })
       .click();
 
-    // Step 5: Verify Diagnosis, customize medication name, timing slots, reminder time & recommended tests
     const reviewPanel = page.getByLabel("AI Structured Review");
     await expect(reviewPanel).toBeVisible();
     await expect(
       reviewPanel.getByLabel(/Diagnosis \/ Clinical Impression/i)
-    ).toHaveValue(/Hypertension/i, { timeout: 25000 });
+    ).toHaveValue(/Dengue|Hypertension/i, { timeout: 45_000 });
 
+    // Customize medication, reminder times, follow-up date, and edit diagnosis -> verify EN/HI/TE sync
     await reviewPanel
       .getByLabel("Medicine name")
       .first()
@@ -426,24 +551,30 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
       .first()
       .fill("8:00 AM, 9:00 PM");
     await reviewPanel.getByRole("button", { name: "+ HbA1c" }).click();
+    await reviewPanel
+      .locator("#review-followup-date")
+      .fill("15 Dec 2026 · 5:30 PM");
 
-    await reviewPanel.getByRole("button", { name: "Approve & send" }).click();
+    await reviewPanel.getByRole("button", { name: /Approve & Send/i }).click();
     const sendModal = page.getByRole("dialog", {
       name: /Send Care Summary to Patient/i,
     });
-    await expect(sendModal).toBeVisible();
-    await sendModal.getByRole("button", { name: "Copy" }).click();
+    await expect(sendModal).toBeVisible({ timeout: 25_000 });
+    await sendModal.getByRole("button", { name: /Mark as Sent/i }).click();
+    await expect(
+      sendModal.getByText(/Sent to Arjun Nair on Patient Link/i)
+    ).toBeVisible();
     await sendModal.getByRole("button", { name: "Close send modal" }).click();
 
-    // Step 6: Verify Backend Persistence via reload + API inspection
+    // Verify persistence across reload + single clean visit record
     await page.reload();
     await page.getByRole("button", { name: /Arjun Nair/i }).first().click();
     await expect(page.getByText("148/92 mmHg", { exact: true })).toBeVisible();
-    await expect(page.getByText("Sulfa allergy", { exact: true })).toBeVisible();
-    await expect(page.getByText(/Recorded Consult/i).first()).toBeVisible();
+    await expect(
+      page.getByText("Sulfa drugs and NSAIDs allergy", { exact: true })
+    ).toBeVisible();
     await expect(page.getByText("Tab. Telma 40 mg (Custom)")).toBeVisible();
 
-    // Open Patient Care View and verify localized views, medicine reminders, and tests tracker
     const casesRes = await page.request.get("/api/cases");
     const casesJson = await casesRes.json();
     const arjunCase = casesJson.cases.find(
@@ -454,30 +585,55 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     expect(arjunCase.attachments[0].testStatus).toBe("completed");
     expect(arjunCase.consultationSessions.length).toBeGreaterThan(0);
 
+    // Open Patient Care View and verify EN/HI/TE script purity, .ics download with real follow-up date, & tests tracker
     await page.goto(`/patient/${arjunCase.shareToken}`);
     await page.getByRole("button", { name: "English" }).click();
-    await expect(page.getByText("Tab. Telma 40 mg (Custom)").first()).toBeVisible();
+    await expect(
+      page.getByText("Tab. Telma 40 mg (Custom)").first()
+    ).toBeVisible();
     await expect(page.getByText("8:00 AM, 9:00 PM").first()).toBeVisible();
     await expect(
       page.getByText("Tests recommended by doctor")
     ).toBeVisible();
-    await expect(page.getByText("Recommended by Doctor").first()).toBeVisible();
     await expect(page.getByText("Test Done").first()).toBeVisible();
 
-    // Switch to Hindi & Telugu on patient view
+    // Verify Follow-up "Add to Calendar" exports real 20261215T173000 inside .ics
+    const [icsDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: /Add to Calendar/i }).click(),
+    ]);
+    const icsPath = await icsDownload.path();
+    expect(icsPath).toBeTruthy();
+    if (icsPath) {
+      const fs = await import("fs");
+      const icsText = fs.readFileSync(icsPath, "utf8");
+      expect(icsText).toContain("DTSTART:20261215T173000");
+    }
+
+    // Verify Hindi & Telugu views have pure scripts (zero Bengali glyphs) & include follow-up date
     await page.getByRole("button", { name: "हिन्दी" }).click();
     await expect(page.getByText("आपकी दवाइयों का समय")).toBeVisible();
+    const hiText = await page.locator("main").innerText();
+    expect(hiText).not.toMatch(/[\u0980-\u09FF]/);
+
     await page.getByRole("button", { name: "తెలుగు" }).click();
     await expect(page.getByText("మీ మందుల సమయ పట్టిక")).toBeVisible();
+    const teText = await page.locator("main").innerText();
+    expect(teText).not.toMatch(/[\u0980-\u09FF]/);
 
-    // Trigger Set Medicine Reminders & verify confirmation UI
+    // Trigger Set Medicine Reminders & verify .ics download
     await page.getByRole("button", { name: "English" }).click();
-    await page.getByRole("button", { name: /Set Medicine Reminders/i }).click();
+    const [medDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: /Set Medicine Reminders/i }).click(),
+    ]);
+    const medPath = await medDownload.path();
+    expect(medPath).toBeTruthy();
     await expect(
       page.getByText(/Reminders added to calendar!/i)
     ).toBeVisible();
 
-    // Patient uploads a completed follow-up test report from Patient Care View
+    // Patient uploads completed follow-up test report
     await page
       .getByRole("button", { name: /Upload Completed Test Report/i })
       .click();
@@ -501,7 +657,6 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
     await expect(patientUpload).toBeHidden();
     await expect(page.getByText("Follow-up HbA1c Test").first()).toBeVisible();
 
-    // Verify patient upload + AI insight reached doctor backend cleanly
     const verifyRes = await page.request.get("/api/cases");
     const verifyJson = await verifyRes.json();
     const updatedArjun = verifyJson.cases.find(

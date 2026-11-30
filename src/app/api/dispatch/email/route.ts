@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
+import {
+  isDoctorAuthenticatedRequest,
+  unauthorizedDoctorResponse,
+} from "@/lib/auth";
 import { getCaseById, saveCase } from "@/lib/store";
 import { DispatchRecord, Language, LocalizedSummary, PatientCase } from "@/lib/types";
 
@@ -77,6 +81,9 @@ function buildEmailHtml(
 }
 
 export async function POST(req: NextRequest) {
+  if (!isDoctorAuthenticatedRequest(req)) {
+    return unauthorizedDoctorResponse();
+  }
   try {
     const body = await req.json();
     const { caseId, visitId, language, email: overrideEmail, origin } = body as {

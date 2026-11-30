@@ -1,5 +1,10 @@
 import { GoogleGenAI } from "@google/genai";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  isDoctorAuthenticatedRequest,
+  unauthorizedDoctorResponse,
+} from "@/lib/auth";
+import { getCaseByShareToken } from "@/lib/store";
 
 const CLINICAL_DICTIONARY = [
   "OkDoc",
@@ -32,12 +37,24 @@ export async function POST(req: NextRequest) {
       mimeType = "audio/wav",
       patientName = "",
       existingText = "",
+      shareToken,
     } = body as {
       audioBase64?: string;
       mimeType?: string;
       patientName?: string;
       existingText?: string;
+      shareToken?: string;
     };
+
+    const isDoctor = isDoctorAuthenticatedRequest(req);
+    const hasValidPatientToken =
+      typeof shareToken === "string" &&
+      shareToken.trim().length > 0 &&
+      Boolean(await getCaseByShareToken(shareToken.trim()));
+
+    if (!isDoctor && !hasValidPatientToken) {
+      return unauthorizedDoctorResponse();
+    }
 
     if (!audioBase64) {
       return NextResponse.json(

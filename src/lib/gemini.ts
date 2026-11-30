@@ -174,6 +174,63 @@ const RELATION_LABELS: Record<Language, Record<FoodRelation, string>> = {
   },
 };
 
+export function sanitizeIndicScript(text: string, lang: Language): string {
+  if (!text) return text;
+  if (lang === "hi") {
+    // Strip stray Bengali (\u0980-\u09FF) or Telugu (\u0C00-\u0C7F) characters
+    return text.replace(/[\u0980-\u09FF\u0C00-\u0C7F]+/g, "").replace(/\s{2,}/g, " ").trim();
+  }
+  if (lang === "te") {
+    // Strip stray Bengali (\u0980-\u09FF) or Devanagari (\u0900-\u097F) characters
+    return text.replace(/[\u0980-\u09FF\u0900-\u097F]+/g, "").replace(/\s{2,}/g, " ").trim();
+  }
+  return text;
+}
+
+export function localizeDoseText(dose: string, lang: Language): string {
+  const raw = (dose || "").trim();
+  if (lang === "en" || !raw) return raw;
+  if (lang === "hi") {
+    return raw
+      .replace(/\b(\d+(?:\.\d+)?)\s*tablets?\b/gi, "$1 गोलियां")
+      .replace(/\b1\s*गोलियां\b/g, "1 गोली")
+      .replace(/\b(\d+(?:\.\d+)?)\s*tabs?\b/gi, "$1 गोली")
+      .replace(/\b(\d+(?:\.\d+)?)\s*capsules?\b/gi, "$1 कैप्सूल")
+      .replace(/\b(\d+(?:\.\d+)?)\s*caps?\b/gi, "$1 कैप्सूल")
+      .replace(/\b(\d+(?:\.\d+)?)\s*ml\b/gi, "$1 मिली")
+      .replace(/\b1\s*unit\b/gi, "1 खुराक")
+      .replace(/\bthin topical layer\b/gi, "हल्की परत लगाएं")
+      .replace(/\bas directed\b/gi, "डॉक्टर के निर्देशानुसार");
+  }
+  return raw
+    .replace(/\b(\d+(?:\.\d+)?)\s*tablets?\b/gi, "$1 టాబ్లెట్లు")
+    .replace(/\b1\s*టాబ్లెట్లు\b/g, "1 టాబ్లెట్")
+    .replace(/\b(\d+(?:\.\d+)?)\s*tabs?\b/gi, "$1 టాబ్లెట్")
+    .replace(/\b(\d+(?:\.\d+)?)\s*capsules?\b/gi, "$1 క్యాప్సూల్")
+    .replace(/\b(\d+(?:\.\d+)?)\s*caps?\b/gi, "$1 క్యాప్సూల్")
+    .replace(/\b(\d+(?:\.\d+)?)\s*ml\b/gi, "$1 మి.లీ")
+    .replace(/\b1\s*unit\b/gi, "1 డోస్")
+    .replace(/\bthin topical layer\b/gi, "పల్చని పొరగా రాయండి")
+    .replace(/\bas directed\b/gi, "డాక్టర్ సూచన మేరకు");
+}
+
+export function localizeDurationText(duration: string, lang: Language): string {
+  const raw = (duration || "").trim();
+  if (lang === "en" || !raw) return raw;
+  if (lang === "hi") {
+    return raw
+      .replace(/\b(\d+)\s*days?\b/gi, "$1 दिन")
+      .replace(/\b(\d+)\s*weeks?\b/gi, "$1 सप्ताह")
+      .replace(/\b(\d+)\s*months?\b/gi, "$1 महीने")
+      .replace(/\bsos\b/gi, "ज़्यादा ज़रूरत पर");
+  }
+  return raw
+    .replace(/\b(\d+)\s*days?\b/gi, "$1 రోజులు")
+    .replace(/\b(\d+)\s*weeks?\b/gi, "$1 వారాలు")
+    .replace(/\b(\d+)\s*months?\b/gi, "$1 నెలలు")
+    .replace(/\bsos\b/gi, "అవసరమైనప్పుడు");
+}
+
 function buildMedicineGuide(
   medicines: MedicineItem[],
   lang: Language
@@ -203,15 +260,37 @@ function buildMedicineGuide(
 
     return {
       name: med.name,
-      dose: med.dose,
+      dose: localizeDoseText(med.dose, lang),
       scheduleText,
       timingSlots: slots,
       relationText: RELATION_LABELS[lang][med.timing.relation],
-      durationText: med.duration,
-      instructions: med.instructions || "",
+      durationText: localizeDurationText(med.duration, lang),
+      instructions: sanitizeIndicScript(med.instructions || "", lang),
       reminderTimes: med.reminderTimes,
     };
   });
+}
+
+function cleanLocalizedSummary(
+  summary: LocalizedSummary,
+  medicines: MedicineItem[],
+  lang: Language
+): LocalizedSummary {
+  return {
+    ...summary,
+    language: lang,
+    greeting: sanitizeIndicScript(summary.greeting, lang),
+    summaryText: sanitizeIndicScript(summary.summaryText, lang),
+    careInstructions: (summary.careInstructions || []).map((c) =>
+      sanitizeIndicScript(c, lang)
+    ),
+    medicineGuide: buildMedicineGuide(medicines, lang),
+    followUpNote: sanitizeIndicScript(summary.followUpNote, lang),
+    redFlagsTitle: sanitizeIndicScript(summary.redFlagsTitle, lang),
+    redFlags: (summary.redFlags || []).map((r) =>
+      sanitizeIndicScript(r, lang)
+    ),
+  };
 }
 
 export function rebuildLocalizedMedicineGuides(
@@ -274,6 +353,7 @@ export async function structureClinicalDictation(
     try {
       const ai = new GoogleGenAI({
         apiKey,
+        apiVersion: "v1beta",
         httpOptions: {
           timeout: 20000,
           retryOptions: { attempts: 1 },
@@ -284,35 +364,87 @@ export async function structureClinicalDictation(
         .map((v) => `${v.structured.diagnosis} (${v.createdAt.slice(0, 10)})`)
         .join("; ");
 
+      const extractInlineText = (dataUrl?: string, mimeType?: string): string => {
+        if (!dataUrl || !dataUrl.includes(",")) return "";
+        try {
+          const [, rawPayload] = dataUrl.split(",", 2);
+          const decoded = dataUrl.slice(0, 64).includes(";base64")
+            ? Buffer.from(rawPayload, "base64").toString("utf8")
+            : decodeURIComponent(rawPayload);
+          if (mimeType?.includes("svg") || mimeType?.startsWith("text/")) {
+            return decoded.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1500);
+          }
+        } catch {
+          // ignore
+        }
+        return "";
+      };
+
       const attachmentContext = patient.attachments
         .map((a) => {
+          const inlineText = extractInlineText(a.dataUrl, a.mimeType);
           const parts = [
             `${a.title} [${a.testCategory || a.kind} · ${a.testStatus || "completed"}]`,
             a.summaryTag ? `Summary: ${a.summaryTag}` : "",
             a.highlights?.length ? `Findings: ${a.highlights.join(", ")}` : "",
             a.aiInsights ? `Insights: ${a.aiInsights}` : "",
+            inlineText ? `Document text: ${inlineText}` : "",
           ].filter(Boolean);
           return parts.join(" | ");
         })
         .join("\n- ");
 
+      const allergiesText = patient.patientBrief?.allergies?.trim() || "None reported";
       const systemInstruction = `You are OkDoc Clinical AI, assisting an experienced Indian OPD / tele-consult physician.
-The doctor dictated a short voice note using Wispr Flow. The dictation may mix English, Hindi (Hinglish/Devanagari), and Telugu (Tenglish/Telugu script) clinical phrasing across any medical condition or specialty.
-Convert the dictation accurately into structured clinical fields AND generate warm, clear, patient-friendly summaries in ALL THREE languages: English (en), Hindi (hi in Devanagari script), and Telugu (te in Telugu script).
-Never invent medicines or lab results not supported by the dictation or patient context. If a dose, duration, or follow-up date is vague or omitted, set lowConfidence=true on that medicine and add the field name to lowConfidenceFields so the doctor double-checks it.
-Default consultTimings if not overridden in dictation: "${patient.availableTimings}".`;
+The doctor dictated a voice note (often with Wispr Flow) mixing English, Hindi, or Telugu clinical phrasing across any condition.
+CRITICAL ALLERGY SAFETY: Patient allergies & cautions are "${allergiesText}". Never prescribe or recommend a drug conflicting with these allergies; flag any conflict cleanly in lowConfidenceFields & redFlags.
+SCRIPT PURITY:
+- English ('en'): crisp plain English.
+- Hindi ('hi'): pure Devanagari script (alongside Latin brand names/numbers only — ZERO Bengali or Telugu characters).
+- Telugu ('te'): pure Telugu script (alongside Latin brand names/numbers only — ZERO Devanagari/Hindi or Bengali characters).
+If an attached lab PDF/image already confirms a positive test result (e.g. "Dengue NS1 POSITIVE" or HbA1c value), DO NOT recommend ordering that exact completed test again — use the actual result!
+Default consultTimings if not overridden: "${patient.availableTimings}".`;
 
-      const prompt = `Patient: ${patient.name}, ${patient.age}Y/${patient.gender}, Preferred language: ${patient.preferredLanguage}
+      const promptText = `Patient: ${patient.name}, ${patient.age}Y/${patient.gender}, Preferred language: ${patient.preferredLanguage}
 Clinic timings: ${patient.availableTimings}
 Recent visits: ${recentContext || "None"}
-Patient Brief / Vitals: ${patient.patientBrief?.vitalsSummary || "None"} | Allergies: ${patient.patientBrief?.allergies || "None"}
-Attachments & Lab Report Insights:
+Patient Brief / Vitals: ${patient.patientBrief?.vitalsSummary || "None"}
+ALLERGIES / CAUTIONS: ${allergiesText}
+Completed Tests & Report Insights (READ CAREFULLY):
 ${attachmentContext ? `- ${attachmentContext}` : "None"}
 
 Doctor's dictated voice note:
 """
 ${rawDictation.trim()}
 """`;
+
+      const mediaParts: Array<
+        | { type: "text"; text: string }
+        | { type: "document"; data: string; mime_type: string }
+        | { type: "image"; data: string; mime_type: string }
+      > = [{ type: "text", text: promptText }];
+
+      for (const att of patient.attachments.slice(0, 2)) {
+        if (!att.dataUrl?.includes(",")) continue;
+        const base64Data = att.dataUrl.split(",", 2)[1];
+        if (!base64Data) continue;
+        if (att.mimeType === "application/pdf") {
+          mediaParts.push({
+            type: "document",
+            data: base64Data,
+            mime_type: "application/pdf",
+          });
+        } else if (
+          att.mimeType?.startsWith("image/") &&
+          !att.mimeType.includes("svg")
+        ) {
+          mediaParts.push({
+            type: "image",
+            data: base64Data,
+            mime_type: att.mimeType,
+          });
+        }
+      }
 
       const candidateModels = [
         "gemini-3.5-flash-lite",
@@ -333,7 +465,7 @@ ${rawDictation.trim()}
             ai.interactions.create({
               model,
               system_instruction: systemInstruction,
-              input: prompt,
+              input: mediaParts.length > 1 ? mediaParts : promptText,
               store: false,
               response_format: {
                 type: "text",
@@ -393,21 +525,33 @@ ${rawDictation.trim()}
         lowConfidenceFields: parsed.lowConfidenceFields || [],
         doctorApproved: false,
         summaries: {
-          en: {
-            language: "en",
-            ...parsed.summaries.en,
-            medicineGuide: buildMedicineGuide(medicines, "en"),
-          },
-          hi: {
-            language: "hi",
-            ...parsed.summaries.hi,
-            medicineGuide: buildMedicineGuide(medicines, "hi"),
-          },
-          te: {
-            language: "te",
-            ...parsed.summaries.te,
-            medicineGuide: buildMedicineGuide(medicines, "te"),
-          },
+          en: cleanLocalizedSummary(
+            {
+              language: "en",
+              ...parsed.summaries.en,
+              medicineGuide: [],
+            },
+            medicines,
+            "en"
+          ),
+          hi: cleanLocalizedSummary(
+            {
+              language: "hi",
+              ...parsed.summaries.hi,
+              medicineGuide: [],
+            },
+            medicines,
+            "hi"
+          ),
+          te: cleanLocalizedSummary(
+            {
+              language: "te",
+              ...parsed.summaries.te,
+              medicineGuide: [],
+            },
+            medicines,
+            "te"
+          ),
         },
       };
 

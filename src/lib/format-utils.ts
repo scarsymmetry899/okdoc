@@ -170,6 +170,155 @@ export const LANG_TAG: Record<Language, string> = {
   te: "TE · తెలుగు",
 };
 
+/**
+ * Parses a clinical follow-up string like "Thu, 3 Dec 2026 · 6:00 PM",
+ * "After 6 weeks", "In 5 days", or "2026-12-15" into a local Date.
+ */
+export function parseFollowUpDate(
+  followUpText: string,
+  now: Date = new Date()
+): Date {
+  const text = (followUpText || "").trim();
+  const base = new Date(now);
+  base.setSeconds(0, 0);
+
+  let target = new Date(base.getTime() + 5 * 24 * 60 * 60 * 1000);
+  let dateMatched = false;
+
+  // 1. ISO date: 2026-12-15
+  const isoMatch = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  if (isoMatch) {
+    const parsed = new Date(
+      Number(isoMatch[1]),
+      Number(isoMatch[2]) - 1,
+      Number(isoMatch[3])
+    );
+    if (!Number.isNaN(parsed.getTime())) {
+      target = parsed;
+      dateMatched = true;
+    }
+  }
+
+  // 2. Named month date: "3 Dec 2026", "Dec 3 2026", "15 Jan"
+  if (!dateMatched) {
+    const monthNames =
+      "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
+    const dmyRegex = new RegExp(
+      `\\b(\\d{1,2})\\s+(${monthNames})(?:[,\\s]+(\\d{4}))?\\b`,
+      "i"
+    );
+    const mdyRegex = new RegExp(
+      `\\b(${monthNames})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:[,\\s]+(\\d{4}))?\\b`,
+      "i"
+    );
+    const monthIndex = (m: string): number =>
+      [
+        "jan",
+        "feb",
+        "mar",
+        "apr",
+        "may",
+        "jun",
+        "jul",
+        "aug",
+        "sep",
+        "oct",
+        "nov",
+        "dec",
+      ].indexOf(m.slice(0, 3).toLowerCase());
+
+    const dmy = text.match(dmyRegex);
+    const mdy = text.match(mdyRegex);
+    if (dmy) {
+      const yr = dmy[3] ? Number(dmy[3]) : base.getFullYear();
+      const candidate = new Date(yr, monthIndex(dmy[2]), Number(dmy[1]));
+      if (!Number.isNaN(candidate.getTime())) {
+        target = candidate;
+        dateMatched = true;
+      }
+    } else if (mdy) {
+      const yr = mdy[3] ? Number(mdy[3]) : base.getFullYear();
+      const candidate = new Date(yr, monthIndex(mdy[1]), Number(mdy[2]));
+      if (!Number.isNaN(candidate.getTime())) {
+        target = candidate;
+        dateMatched = true;
+      }
+    }
+  }
+
+  // 3. Relative durations: "after 6 weeks", "in 5 days", "2 months", "tomorrow"
+  if (!dateMatched) {
+    const relWeek = text.match(/\b(\d+)\s*(?:weeks?|wks?)\b/i);
+    const relDay = text.match(/\b(\d+)\s*(?:days?|din)\b/i);
+    const relMonth = text.match(/\b(\d+)\s*(?:months?|mos?)\b/i);
+    if (/\btomorrow\b/i.test(text)) {
+      target = new Date(base.getTime() + 24 * 60 * 60 * 1000);
+      dateMatched = true;
+    } else if (relWeek) {
+      target = new Date(
+        base.getTime() + Number(relWeek[1]) * 7 * 24 * 60 * 60 * 1000
+      );
+      dateMatched = true;
+    } else if (relMonth) {
+      const candidate = new Date(base);
+      candidate.setMonth(candidate.getMonth() + Number(relMonth[1]));
+      target = candidate;
+      dateMatched = true;
+    } else if (relDay) {
+      target = new Date(
+        base.getTime() + Number(relDay[1]) * 24 * 60 * 60 * 1000
+      );
+      dateMatched = true;
+    }
+  }
+
+  // 4. Weekday name fallback (e.g. "Thursday", "Sat")
+  if (!dateMatched) {
+    const days = [
+      "sun",
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri",
+      "sat",
+    ];
+    const wdMatch = text.match(
+      /\b(sun(?:day)?|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?)\b/i
+    );
+    if (wdMatch) {
+      const wantIdx = days.indexOf(wdMatch[1].slice(0, 3).toLowerCase());
+      const diff = (wantIdx - base.getDay() + 7) % 7 || 7;
+      target = new Date(base.getTime() + diff * 24 * 60 * 60 * 1000);
+    }
+  }
+
+  // Extract explicit clock time (e.g. "6:00 PM", "10:30 AM") or default to 10:00 AM
+  const timeMatch = text.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
+  let hour = 10;
+  let minute = 0;
+  if (timeMatch) {
+    hour = Number(timeMatch[1]);
+    minute = timeMatch[2] ? Number(timeMatch[2]) : 0;
+    const meridiem = timeMatch[3].toLowerCase();
+    if (meridiem === "pm" && hour < 12) hour += 12;
+    if (meridiem === "am" && hour === 12) hour = 0;
+  } else if (/evening|tele/i.test(text)) {
+    hour = 18;
+  }
+  target.setHours(hour, minute, 0, 0);
+  return target;
+}
+
+function formatLocalIcsStamp(d: Date): string {
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const min = String(d.getMinutes()).padStart(2, "0");
+  return `${yyyy}${mm}${dd}T${hh}${min}00`;
+}
+
 export function downloadFollowUpIcs(opts: {
   patientName: string;
   doctorName: string;
@@ -177,12 +326,10 @@ export function downloadFollowUpIcs(opts: {
   followUpText: string;
   timings: string;
 }) {
-  const tomorrow = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
-  const yyyy = tomorrow.getUTCFullYear();
-  const mm = String(tomorrow.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(tomorrow.getUTCDate()).padStart(2, "0");
-  const dtStart = `${yyyy}${mm}${dd}T050000Z`;
-  const dtEnd = `${yyyy}${mm}${dd}T053000Z`;
+  const start = parseFollowUpDate(opts.followUpText);
+  const end = new Date(start.getTime() + 30 * 60 * 1000);
+  const dtStart = formatLocalIcsStamp(start);
+  const dtEnd = formatLocalIcsStamp(end);
 
   const ics = [
     "BEGIN:VCALENDAR",
@@ -196,6 +343,11 @@ export function downloadFollowUpIcs(opts: {
     `SUMMARY:Follow-up with ${opts.doctorName} (${opts.clinicName})`,
     `DESCRIPTION:${opts.followUpText} | Clinic Timings: ${opts.timings}`,
     `LOCATION:${opts.clinicName}`,
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT60M",
+    `DESCRIPTION:Upcoming follow-up with ${opts.doctorName}`,
+    "END:VALARM",
     "END:VEVENT",
     "END:VCALENDAR",
   ].join("\r\n");
@@ -205,7 +357,9 @@ export function downloadFollowUpIcs(opts: {
   const a = document.createElement("a");
   a.href = url;
   a.download = `OkDoc-FollowUp-${opts.patientName.replace(/\s+/g, "-")}.ics`;
+  document.body.appendChild(a);
   a.click();
+  document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
 

@@ -35,6 +35,7 @@ export function SendToPatientModal({
     sentAt: string;
     mode: "live" | "preview";
     warning?: string;
+    markSent?: boolean;
   }) => void;
 }) {
   const [language, setLanguage] = useState<Language>(
@@ -50,6 +51,7 @@ export function SendToPatientModal({
     channel: string;
     time: string;
     warning?: string;
+    markSent?: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -152,7 +154,8 @@ export function SendToPatientModal({
 
   const logDispatchChannel = async (
     channel: "copy" | "print",
-    channelLabel: string
+    channelLabel: string,
+    markSent: boolean
   ) => {
     try {
       const res = await fetch(`/api/cases/${patientCase.id}`, {
@@ -163,7 +166,7 @@ export function SendToPatientModal({
           visitId: visit.id,
           channel,
           language,
-          markSent: true,
+          markSent,
         }),
       });
       const data = await res.json();
@@ -172,6 +175,7 @@ export function SendToPatientModal({
         setSuccessInfo({
           channel: channelLabel,
           time: formatClockOnly(sentAt),
+          markSent,
         });
         onDispatched({
           updatedCase: data.patientCase,
@@ -179,6 +183,7 @@ export function SendToPatientModal({
           channelLabel,
           sentAt,
           mode: "live",
+          markSent,
         });
       }
     } catch {
@@ -190,12 +195,21 @@ export function SendToPatientModal({
     await copyTextSafely(previewText);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-    await logDispatchChannel("copy", "Copy");
+    await logDispatchChannel("copy", "Copy", false);
   };
 
   const handlePrint = async () => {
     window.open(sharePath, "_blank", "noopener,noreferrer");
-    await logDispatchChannel("print", "Care Sheet");
+    await logDispatchChannel("print", "Care Sheet", false);
+  };
+
+  const handleMarkSent = async () => {
+    setSendingChannel("mark_sent");
+    try {
+      await logDispatchChannel("copy", "Patient Link", true);
+    } finally {
+      setSendingChannel(null);
+    }
   };
 
   return (
@@ -451,8 +465,9 @@ export function SendToPatientModal({
               <div className="flex items-center gap-2 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
                 <CheckCircle2 className="w-5 h-5 shrink-0" />
                 <span>
-                  Sent to {patientCase.name} on {successInfo.channel} ·{" "}
-                  {successInfo.time}
+                  {successInfo.markSent === false
+                    ? `Prepared via ${successInfo.channel} for ${patientCase.name} · ${successInfo.time} (still draft until marked Sent)`
+                    : `Sent to ${patientCase.name} on ${successInfo.channel} · ${successInfo.time}`}
                 </span>
               </div>
               {successInfo.warning && (
@@ -487,6 +502,16 @@ export function SendToPatientModal({
 
             <button
               type="button"
+              disabled={sendingChannel !== null}
+              onClick={handleMarkSent}
+              className="btn-tactile min-h-12 px-4 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/60 disabled:opacity-60"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              {sendingChannel === "mark_sent" ? "Marking…" : "Mark as Sent"}
+            </button>
+
+            <button
+              type="button"
               onClick={handleCopy}
               className="btn-tactile min-h-12 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800"
             >
@@ -513,7 +538,7 @@ export function SendToPatientModal({
               type="button"
               disabled
               title="WhatsApp Cloud API unlocks Post-MVP"
-              className="col-span-2 min-h-12 px-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900/50 text-slate-400 dark:text-slate-500 text-sm font-medium inline-flex items-center justify-center gap-2 cursor-not-allowed"
+              className="min-h-12 px-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900/50 text-slate-400 dark:text-slate-500 text-sm font-medium inline-flex items-center justify-center gap-2 cursor-not-allowed"
             >
               <MessageCircle className="w-4 h-4" />
               <span>WhatsApp</span>

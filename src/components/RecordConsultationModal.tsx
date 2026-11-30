@@ -102,8 +102,9 @@ export function RecordConsultationModal({
     timerRef.current = null;
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
       recorderRef.current.stop();
+    } else {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
     }
-    streamRef.current?.getTracks().forEach((t) => t.stop());
     setIsRecording(false);
   };
 
@@ -141,6 +142,7 @@ export function RecordConsultationModal({
       };
 
       recorder.onstop = async () => {
+        streamRef.current?.getTracks().forEach((t) => t.stop());
         const blob = new Blob(chunksRef.current, {
           type: recorder.mimeType || "audio/webm",
         });
@@ -151,16 +153,31 @@ export function RecordConsultationModal({
         setIsTranscribing(true);
         setMicNote("Transcribing consultation with Gemini…");
         try {
-          const wavBase64 = await blobTo16kHzWavBase64(blob);
-          const audioUrl = `data:audio/wav;base64,${wavBase64}`;
+          let audioBase64 = "";
+          let audioMime = "audio/wav";
+          let audioUrl = "";
+
+          try {
+            audioBase64 = await blobTo16kHzWavBase64(blob);
+            audioUrl = `data:audio/wav;base64,${audioBase64}`;
+          } catch {
+            audioMime = blob.type || "audio/webm";
+            audioUrl = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result));
+              reader.onerror = () => reject(new Error("Audio read failed"));
+              reader.readAsDataURL(blob);
+            });
+            audioBase64 = audioUrl.split(",")[1] || "";
+          }
           setAudioDataUrl(audioUrl);
 
           const res = await fetch("/api/transcribe", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              audioBase64: wavBase64,
-              mimeType: "audio/wav",
+              audioBase64,
+              mimeType: audioMime,
               patientName: patientCase.name,
               existingText: transcript,
             }),

@@ -135,18 +135,67 @@ export function AttachmentPreviewModal({
   );
 }
 
+async function compressImageToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read file"));
+    reader.onload = () => {
+      const src = String(reader.result);
+      if (
+        !file.type.startsWith("image/") ||
+        file.type.includes("svg") ||
+        file.size <= 900 * 1024
+      ) {
+        resolve(src);
+        return;
+      }
+
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1600;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(src);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const compressed = canvas.toDataURL("image/jpeg", 0.82);
+        resolve(
+          compressed.length > 2.2 * 1024 * 1024
+            ? canvas.toDataURL("image/jpeg", 0.65)
+            : compressed
+        );
+      };
+      img.onerror = () => resolve(src);
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function UploadAttachmentModal({
   open,
   onClose,
   onUpload,
   uploadedBy = "clinic",
   patientName,
+  shareToken,
 }: {
   open: boolean;
   onClose: () => void;
   onUpload: (att: PatientAttachment) => Promise<void>;
   uploadedBy?: "clinic" | "patient";
   patientName?: string;
+  shareToken?: string;
 }) {
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<"lab_pdf" | "wound_photo">("lab_pdf");
@@ -175,24 +224,27 @@ export function UploadAttachmentModal({
       setError("Select a lab PDF or wound photo to continue.");
       return;
     }
-    if (file.size > 4 * 1024 * 1024) {
-      setError("Choose a file under 4 MB.");
+    const isRasterImage =
+      file.type.startsWith("image/") && !file.type.includes("svg");
+    if (!isRasterImage && file.size > 3 * 1024 * 1024) {
+      setError("Choose a PDF or document under 3 MB.");
       return;
     }
 
     setSubmitting(true);
     setError("");
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error("Could not read file"));
-        reader.readAsDataURL(file);
-      });
+      const dataUrl = await compressImageToDataUrl(file);
+      if (dataUrl.length > 4 * 1024 * 1024) {
+        setError("Encoded file exceeds 3 MB upload cap — choose a smaller file.");
+        setSubmitting(false);
+        return;
+      }
 
       const resolvedTitle = title.trim() || file.name.replace(/\.[^/.]+$/, "");
-      const resolvedMime =
-        file.type || (kind === "lab_pdf" ? "application/pdf" : "image/jpeg");
+      const resolvedMime = isRasterImage && file.size > 900 * 1024
+        ? "image/jpeg"
+        : file.type || (kind === "lab_pdf" ? "application/pdf" : "image/jpeg");
 
       let summaryTag =
         kind === "lab_pdf"
@@ -214,6 +266,7 @@ export function UploadAttachmentModal({
             dataUrl,
             testCategory,
             patientName,
+            shareToken,
           }),
         });
         if (analysisRes.ok) {
@@ -385,7 +438,7 @@ export function UploadAttachmentModal({
 
           <div>
             <span className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
-              File (PDF or image, max 4 MB)
+              File (PDF max 3 MB, or photo)
             </span>
             <label className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-blue-300 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/20 p-5 cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors">
               <Upload className="w-5 h-5 text-[#0052CC] dark:text-blue-400" />

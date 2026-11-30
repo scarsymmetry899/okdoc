@@ -56,6 +56,7 @@ export function PatientWorkspace({
   onStartConsultation,
   onBackMobile,
   dictationInputRef,
+  wisprFlowConfigured = false,
 }: {
   patientCase: PatientCase;
   dictationText: string;
@@ -68,6 +69,7 @@ export function PatientWorkspace({
   onStartConsultation: () => void;
   onBackMobile: () => void;
   dictationInputRef: React.RefObject<HTMLTextAreaElement | null>;
+  wisprFlowConfigured?: boolean;
 }) {
   const [previewAttachment, setPreviewAttachment] =
     useState<PatientAttachment | null>(null);
@@ -159,13 +161,26 @@ export function PatientWorkspace({
         setIsTranscribing(true);
         setMicStatusNote("Transcribing voice note…");
         try {
-          const wavBase64 = await blobTo16kHzWavBase64(blob);
+          let audioBase64 = "";
+          let audioMime = "audio/wav";
+          try {
+            audioBase64 = await blobTo16kHzWavBase64(blob);
+          } catch {
+            audioMime = blob.type || "audio/webm";
+            const url = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result));
+              reader.onerror = () => reject(new Error("Audio read failed"));
+              reader.readAsDataURL(blob);
+            });
+            audioBase64 = url.split(",")[1] || "";
+          }
           const res = await fetch("/api/transcribe", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              audioBase64: wavBase64,
-              mimeType: "audio/wav",
+              audioBase64,
+              mimeType: audioMime,
               patientName: patientCase.name,
               existingText: dictationText,
             }),
@@ -791,7 +806,9 @@ export function PatientWorkspace({
                     ? `Recording 0:${String(recordSeconds).padStart(2, "0")}`
                     : isTranscribing
                     ? "Transcribing…"
-                    : "Wispr Flow ready"}
+                    : wisprFlowConfigured
+                    ? "Wispr Flow API ready"
+                    : "Voice & Mic ready"}
                 </span>
               </div>
 
@@ -824,7 +841,9 @@ export function PatientWorkspace({
             htmlFor="wispr-dictation-box"
             className="block text-xs font-medium text-slate-500 dark:text-slate-400"
           >
-            Hold Wispr Flow and speak naturally (diagnosis, medicines, follow-up, care instructions, next consult window)
+            {wisprFlowConfigured
+              ? "Hold Wispr Flow or use the mic and speak naturally (diagnosis, medicines, follow-up, care instructions, next consult window)"
+              : "Dictate via mic, Wispr Flow, or type naturally (diagnosis, medicines, follow-up, care instructions, next consult window)"}
           </label>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2.5">
@@ -895,6 +914,7 @@ export function PatientWorkspace({
         onClose={() => setUploadOpen(false)}
         onUpload={onAddAttachment}
         patientName={patientCase.name}
+        shareToken={patientCase.shareToken}
       />
     </div>
   );

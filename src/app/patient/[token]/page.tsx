@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PatientCareView } from "@/components/PatientCareView";
+import { sanitizeCaseForPatient } from "@/lib/auth";
 import { getCaseByShareToken } from "@/lib/store";
 import { Language } from "@/lib/types";
 
@@ -40,5 +41,10 @@ export default async function PatientSharePage({
   const initialLang: Language | undefined =
     lang === "en" || lang === "hi" || lang === "te" ? lang : undefined;
 
-  return <PatientCareView patientCase={patientCase} initialLang={initialLang} />;
+  return (
+    <PatientCareView
+      patientCase={sanitizeCaseForPatient(patientCase)}
+      initialLang={initialLang}
+    />
+  );
 }

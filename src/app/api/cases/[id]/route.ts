@@ -1,4 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  isDoctorAuthenticatedRequest,
+  unauthorizedDoctorResponse,
+} from "@/lib/auth";
 import { deleteCaseById, getCaseById, saveCase } from "@/lib/store";
 import {
   ConsultationSessionRecord,
@@ -11,9 +15,12 @@ import {
 } from "@/lib/types";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  if (!isDoctorAuthenticatedRequest(req)) {
+    return unauthorizedDoctorResponse();
+  }
   const { id } = await context.params;
   const patientCase = await getCaseById(id);
   if (!patientCase) {
@@ -26,6 +33,9 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  if (!isDoctorAuthenticatedRequest(req)) {
+    return unauthorizedDoctorResponse();
+  }
   try {
     const { id } = await context.params;
     const existing = await getCaseById(id);
@@ -203,9 +213,12 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  if (!isDoctorAuthenticatedRequest(req)) {
+    return unauthorizedDoctorResponse();
+  }
   try {
     const { id } = await context.params;
     const removed = await deleteCaseById(id);

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import dns from "node:dns";
 import { promises as fs } from "fs";
 import path from "path";
@@ -227,11 +228,12 @@ export async function createNewCase(
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
-  const suffix = Math.random().toString(36).slice(2, 6);
+  const suffix = crypto.randomBytes(3).toString("hex");
+  const tokenSecret = crypto.randomBytes(12).toString("base64url");
 
   const newCase: PatientCase = {
     id: `case-${slug || "patient"}-${suffix}`,
-    shareToken: `${slug || "patient"}-${suffix}`,
+    shareToken: `${slug ? `${slug.slice(0, 12)}-` : ""}${tokenSecret}`,
     name: input.name.trim(),
     age: Number(input.age) || 35,
     gender: input.gender || "M",

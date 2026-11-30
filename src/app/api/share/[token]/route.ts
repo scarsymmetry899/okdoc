@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { sanitizeCaseForPatient } from "@/lib/auth";
 import { getCaseByShareToken, saveCase } from "@/lib/store";
 import { Language, PatientAttachment, PatientMessage } from "@/lib/types";
 
@@ -11,7 +12,7 @@ export async function GET(
   if (!patientCase) {
     return NextResponse.json({ error: "Patient link not found" }, { status: 404 });
   }
-  return NextResponse.json({ patientCase });
+  return NextResponse.json({ patientCase: sanitizeCaseForPatient(patientCase) });
 }
 
 export async function POST(
@@ -63,7 +64,7 @@ export async function POST(
       return NextResponse.json({
         ok: true,
         attachment: savedAttachment,
-        patientCase: updated,
+        patientCase: sanitizeCaseForPatient(updated),
       });
     }
 
@@ -109,7 +110,7 @@ export async function POST(
     return NextResponse.json({
       ok: true,
       message: newMsg,
-      patientCase: updated,
+      patientCase: sanitizeCaseForPatient(updated),
     });
   } catch (err) {
     console.error("POST /api/share/[token] error:", err);

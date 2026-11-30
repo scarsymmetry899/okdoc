@@ -1,5 +1,10 @@
 import { GoogleGenAI } from "@google/genai";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  isDoctorAuthenticatedRequest,
+  unauthorizedDoctorResponse,
+} from "@/lib/auth";
+import { getCaseByShareToken } from "@/lib/store";
 import { TestCategory } from "@/lib/types";
 
 const REPORT_ANALYSIS_SCHEMA = {
@@ -86,6 +91,7 @@ export async function POST(req: NextRequest) {
       dataUrl = "",
       testCategory,
       patientName = "",
+      shareToken,
     } = body as {
       title?: string;
       kind?: string;
@@ -94,7 +100,18 @@ export async function POST(req: NextRequest) {
       dataUrl?: string;
       testCategory?: TestCategory;
       patientName?: string;
+      shareToken?: string;
     };
+
+    const isDoctor = isDoctorAuthenticatedRequest(req);
+    const hasValidPatientToken =
+      typeof shareToken === "string" &&
+      shareToken.trim().length > 0 &&
+      Boolean(await getCaseByShareToken(shareToken.trim()));
+
+    if (!isDoctor && !hasValidPatientToken) {
+      return unauthorizedDoctorResponse();
+    }
 
     const hintText = `${title} ${fileName}`;
     const detectedCategory =
@@ -108,7 +125,7 @@ export async function POST(req: NextRequest) {
           apiKey,
           apiVersion: "v1beta",
           httpOptions: {
-            timeout: 20000,
+            timeout: 10500,
             retryOptions: { attempts: 1 },
           },
         });
@@ -149,18 +166,23 @@ Identify what test was performed, list key measured values / clinical highlights
               ]
             : promptText;
 
-        const interaction = await ai.interactions.create({
-          model: "gemini-3.5-flash-lite",
-          store: false,
-          system_instruction:
-            "You are OkDoc Clinical Report Analyst. Extract clear, objective diagnostic findings and key numerical markers from patient lab PDFs, diagnostic reports, or clinical wound photos so a doctor can review them in seconds.",
-          input: inputContent,
-          response_format: {
-            type: "text",
-            mime_type: "application/json",
-            schema: REPORT_ANALYSIS_SCHEMA,
-          },
-        });
+        const interaction = await Promise.race([
+          ai.interactions.create({
+            model: "gemini-3.5-flash-lite",
+            store: false,
+            system_instruction:
+              "You are OkDoc Clinical Report Analyst. Extract clear, objective diagnostic findings and key numerical markers from patient lab PDFs, diagnostic reports, or clinical wound photos so a doctor can review them in seconds.",
+            input: inputContent,
+            response_format: {
+              type: "text",
+              mime_type: "application/json",
+              schema: REPORT_ANALYSIS_SCHEMA,
+            },
+          }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("analyze-report timeout")), 10000)
+          ),
+        ]);
 
         if (interaction.output_text) {
           const parsed = JSON.parse(interaction.output_text) as {

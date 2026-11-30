@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  isDoctorAuthenticatedRequest,
+  unauthorizedDoctorResponse,
+} from "@/lib/auth";
 import { structureClinicalDictation } from "@/lib/gemini";
 import { getCaseById, saveCase } from "@/lib/store";
 import { VisitNote } from "@/lib/types";
 
 export async function POST(req: NextRequest) {
+  if (!isDoctorAuthenticatedRequest(req)) {
+    return unauthorizedDoctorResponse();
+  }
   try {
     const body = await req.json();
     const { caseId, rawDictation, visitId } = body as {

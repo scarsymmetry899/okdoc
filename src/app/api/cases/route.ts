@@ -1,7 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  isDoctorAuthenticatedRequest,
+  unauthorizedDoctorResponse,
+} from "@/lib/auth";
 import { createNewCase, listCases, resetSeedStore } from "@/lib/store";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  if (!isDoctorAuthenticatedRequest(req)) {
+    return unauthorizedDoctorResponse();
+  }
   try {
     const cases = await listCases();
     return NextResponse.json({ cases });
@@ -15,6 +22,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!isDoctorAuthenticatedRequest(req)) {
+    return unauthorizedDoctorResponse();
+  }
   try {
     const body = await req.json();
 
