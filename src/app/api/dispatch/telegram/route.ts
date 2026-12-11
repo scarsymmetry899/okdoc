@@ -3,6 +3,7 @@ import {
   isDoctorAuthenticatedRequest,
   unauthorizedDoctorResponse,
 } from "@/lib/auth";
+import { dispatchBlockReason } from "@/lib/dispatch-guard";
 import { formatPatientDispatchMessage } from "@/lib/gemini";
 import { getCaseById, saveCase } from "@/lib/store";
 import { DispatchRecord, Language } from "@/lib/types";
@@ -42,6 +43,10 @@ export async function POST(req: NextRequest) {
     const visit = patientCase.visits.find((v) => v.id === visitId);
     if (!visit) {
       return NextResponse.json({ error: "Visit note not found" }, { status: 404 });
+    }
+    const blocked = dispatchBlockReason(visit);
+    if (blocked) {
+      return NextResponse.json({ error: blocked }, { status: 409 });
     }
 
     const targetLang: Language = language || patientCase.preferredLanguage || "en";
@@ -108,7 +113,6 @@ export async function POST(req: NextRequest) {
             status: "sent" as const,
             sentAt: now,
             updatedAt: now,
-            structured: { ...v.structured, doctorApproved: true },
             dispatchHistory: [record, ...v.dispatchHistory],
           }
         : v

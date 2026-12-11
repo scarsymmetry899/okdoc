@@ -1,8 +1,11 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
+import { getDoctorPasscode } from "./clinic-passcode";
 import { getMongoDatabase } from "./store";
 import { PatientCase } from "./types";
+
+export { getDoctorPasscode };
 
 export const SESSION_COOKIE_NAME = "okdoc_session";
 
@@ -31,18 +34,10 @@ function getSigningSecret(): string | null {
   return "okdoc-local-dev-signing-secret-do-not-use-in-prod";
 }
 
-export function getDoctorPasscode(): string | null {
-  const configured = process.env.OKDOC_DOCTOR_PASSCODE?.trim();
-  if (configured) return configured;
-  if (process.env.VERCEL_ENV === "production") {
-    return null;
-  }
-  return "okdoc2026";
-}
-
 interface SessionPayload {
   sub?: string;
   role?: string;
+  actor?: "doctor" | "judge";
   jti?: string;
   exp?: number;
 }
@@ -78,7 +73,8 @@ function decodeVerifiedPayload(token?: string | null): SessionPayload | null {
 }
 
 export function signDoctorSession(
-  doctorId = "dr.kulkarni@swasthya.in"
+  doctorId = "dr.kulkarni@swasthya.in",
+  actor: "doctor" | "judge" = "doctor"
 ): string {
   const secret = getSigningSecret();
   if (!secret) {
@@ -87,7 +83,7 @@ export function signDoctorSession(
   const exp = Date.now() + 7 * 24 * 60 * 60 * 1000;
   const jti = crypto.randomBytes(12).toString("hex");
   const payload = Buffer.from(
-    JSON.stringify({ sub: doctorId, role: "doctor", jti, exp })
+    JSON.stringify({ sub: doctorId, role: "doctor", actor, jti, exp })
   ).toString("base64url");
   const sig = crypto
     .createHmac("sha256", secret)
@@ -147,6 +143,24 @@ export async function isDoctorAuthenticatedRequest(
 ): Promise<boolean> {
   const cookieVal = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   return verifyDoctorSession(cookieVal);
+}
+
+/** Clinic actor on this cookie. Missing actor is not treated as the doctor. */
+export async function sessionActor(
+  req: NextRequest
+): Promise<"doctor" | "judge" | null> {
+  const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  if (!(await verifyDoctorSession(token))) return null;
+  const decoded = decodeVerifiedPayload(token);
+  if (decoded?.actor === "judge") return "judge";
+  if (decoded?.actor === "doctor") return "doctor";
+  return null;
+}
+
+export async function sessionDoctorId(req: NextRequest): Promise<string | null> {
+  const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  if (!(await verifyDoctorSession(token))) return null;
+  return decodeVerifiedPayload(token)?.sub || null;
 }
 
 export function unauthorizedDoctorResponse(): NextResponse {
@@ -295,6 +309,8 @@ export function sanitizeCaseForPatient(c: PatientCase): PatientCase {
       structured: {
         ...v.structured,
         allergyWarnings: undefined,
+        doctorComment: undefined,
+        patientNameWarning: undefined,
       },
     }));
 
@@ -308,5 +324,8 @@ export function sanitizeCaseForPatient(c: PatientCase): PatientCase {
     sampleDictations: [],
     consultationSessions: [],
     visits: approvedVisits,
+    surgery: undefined,
+    actionItems: [],
+    messages: c.messages.filter((message) => message.sender !== "doctor"),
   };
 }

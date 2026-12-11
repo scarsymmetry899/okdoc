@@ -71,6 +71,16 @@ export interface StructuredClinicalNote {
   redFlags: string[];
   lowConfidenceFields: string[];
   doctorApproved: boolean;
+  /** Clinic login id recorded when the doctor approves the note. */
+  approvedBy?: string;
+  /** ISO time of that approval. */
+  approvedAt?: string;
+  /** True when Gemini failed and the keyword parser filled the note. */
+  basicParserUsed?: boolean;
+  /** Internal clinician comment. Stripped from the public care view. */
+  doctorComment?: string;
+  /** Shown to the doctor when the dictation names someone other than the open case. */
+  patientNameWarning?: string;
   summaries: Record<Language, LocalizedSummary>;
 }
 
@@ -96,6 +106,7 @@ export interface VisitNote {
   dispatchHistory: DispatchRecord[];
   aiEngine?: "gemini" | "demo";
   supersedesVisitId?: string;
+  documentKind?: ClinicalDocumentKind;
 }
 
 export type TestCategory =
@@ -105,8 +116,74 @@ export type TestCategory =
   | "lipid_cardiac"
   | "liver_kidney"
   | "imaging_xray"
+  | "ultrasound"
+  | "pharmacy_bill"
+  | "prescription"
   | "wound_photo"
   | "other";
+
+/** How a note or report is grouped on the clinical board. */
+export type ClinicalDocumentKind =
+  | "lab_report"
+  | "discharge_summary"
+  | "opd_note"
+  | "imaging_note"
+  | "prescription"
+  | "pharmacy_bill";
+
+export interface LabValue {
+  name: string;
+  value: string;
+  unit: string;
+  abnormal: boolean;
+}
+
+export interface ParsedFinding {
+  id: string;
+  kind: "lab" | "impression" | "medicine" | "follow_up";
+  label: string;
+  value: string;
+  unit?: string;
+  referenceRange?: string;
+  abnormal?: boolean;
+  dose?: string;
+  frequency?: string;
+  duration?: string;
+  cost?: string;
+}
+
+export interface DocumentParse {
+  documentType: string;
+  documentDate: string;
+  /** Name printed on the file, when the parser could read one. */
+  patientName?: string;
+  summary: string;
+  findings: ParsedFinding[];
+  actionLine: string;
+  actionDone: boolean;
+  actionCompletedAt?: string;
+  source: "gemini" | "heuristic";
+  confirmed: boolean;
+  confirmedAt?: string;
+  note: string;
+  /** Set on imaging reads. Low means the film was unclear or a finding was uncertain. */
+  confidence?: "high" | "low";
+}
+
+export interface SurgerySchedule {
+  procedure: string;
+  scheduledAt: string;
+  theatre: string;
+}
+
+export interface CaseActionItem {
+  id: string;
+  label: string;
+  done: boolean;
+  createdAt: string;
+  completedAt?: string;
+  sourceVisitId?: string;
+}
 
 export interface PatientAttachment {
   id: string;
@@ -122,6 +199,12 @@ export interface PatientAttachment {
   summaryTag?: string;
   highlights?: string[];
   aiInsights?: string;
+  documentKind?: ClinicalDocumentKind;
+  demoExample?: boolean;
+  labValues?: LabValue[];
+  parsed?: DocumentParse;
+  /** Shown under the image when the source licence asks for credit. */
+  attribution?: string;
 }
 
 export interface PatientMessage {
@@ -179,6 +262,14 @@ export interface PatientCase {
   attachments: PatientAttachment[];
   messages: PatientMessage[];
   visits: VisitNote[];
+  /** Invented sample patient. Shown with an Example badge. */
+  demoExample?: boolean;
+  /** ISO time after which /patient/[token] stops working. */
+  shareExpiresAt?: string;
+  /** ISO time when the doctor revoked the current patient link. */
+  shareRevokedAt?: string;
+  surgery?: SurgerySchedule | null;
+  actionItems?: CaseActionItem[];
 }
 
 export const LANGUAGE_LABELS: Record<

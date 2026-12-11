@@ -6,6 +6,7 @@ import {
   isDoctorAuthenticatedRequest,
   unauthorizedDoctorResponse,
 } from "@/lib/auth";
+import { shareLinkBlockReason } from "@/lib/share-link";
 import { getCaseByShareToken, isDemoSeedCaseId } from "@/lib/store";
 
 export const maxDuration = 60;
@@ -58,6 +59,12 @@ export async function POST(req: NextRequest) {
 
     if (!isDoctor && !matchedCase) {
       return unauthorizedDoctorResponse();
+    }
+    if (!isDoctor && matchedCase && shareLinkBlockReason(matchedCase)) {
+      return NextResponse.json(
+        { error: "This care link is no longer active." },
+        { status: 410 }
+      );
     }
 
     if (!isDoctor && matchedCase) {
@@ -174,31 +181,62 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      const interaction = await ai.interactions.create({
-        model: "gemini-3.5-flash-lite",
-        store: false,
-        system_instruction:
-          "You are a fast medical dictation transcriber for Indian OPD doctors. Transcribe only the actual spoken words cleanly into readable text (preserving English, Hindi/Hinglish, or Telugu/Tenglish clinical terms, medicine names, dosages like 1-0-1, and follow-up timings). Remove filler words like 'umm' or 'uh'. If the audio contains only silence or background noise with no speech, return an empty string.",
-        input: [
-          {
-            type: "text",
-            text: patientName
-              ? `Transcribe this doctor's clinical voice note for patient ${patientName}.`
-              : "Transcribe this doctor's clinical voice note.",
-          },
-          {
-            type: "audio",
-            data: audioBase64,
-            mime_type: mimeType,
-          },
-        ],
-      });
+      const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+      let lastStatus = 0;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        if (attempt > 0) {
+          const jitter = 400 + Math.floor(Math.random() * 700);
+          await sleep(attempt * 1200 + jitter);
+        }
+        try {
+          const interaction = await ai.interactions.create({
+            model: "gemini-3.5-flash-lite",
+            store: false,
+            system_instruction:
+              "You are a fast medical dictation transcriber for Indian OPD doctors. Transcribe only the actual spoken words cleanly into readable text (preserving English, Hindi/Hinglish, or Telugu/Tenglish clinical terms, medicine names, dosages like 1-0-1, and follow-up timings). Remove filler words like 'umm' or 'uh'. If the audio contains only silence or background noise with no speech, return an empty string.",
+            input: [
+              {
+                type: "text",
+                text: patientName
+                  ? `Transcribe this doctor's clinical voice note for patient ${patientName}.`
+                  : "Transcribe this doctor's clinical voice note.",
+              },
+              {
+                type: "audio",
+                data: audioBase64,
+                mime_type: mimeType,
+              },
+            ],
+          });
 
-      const text = (interaction.output_text || "").trim();
-      return NextResponse.json({
-        text,
-        engine: "gemini-audio",
-      });
+          const text = (interaction.output_text || "").trim();
+          return NextResponse.json({
+            text,
+            engine: "gemini-audio",
+          });
+        } catch (err) {
+          const status =
+            (err as { status?: number; statusCode?: number }).status ||
+            (err as { statusCode?: number }).statusCode ||
+            0;
+          lastStatus = status;
+          const busy = status === 429 || status === 503;
+          if (!busy || attempt === 2) {
+            if (busy) {
+              return NextResponse.json(
+                { error: "AI busy, retrying", retry: true },
+                { status: 503 }
+              );
+            }
+            throw err;
+          }
+          console.warn(`Gemini transcribe busy (${status}), retrying`, err);
+        }
+      }
+      return NextResponse.json(
+        { error: "AI busy, retrying", retry: true, status: lastStatus },
+        { status: 503 }
+      );
     }
 
     return NextResponse.json(

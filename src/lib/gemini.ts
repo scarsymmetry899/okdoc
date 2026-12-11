@@ -1,5 +1,10 @@
 import { GoogleGenAI } from "@google/genai";
-import { parseDurationDays } from "./format-utils";
+import {
+  clinicTodayLabel,
+  normalizeSpokenTime,
+  parseDurationDays,
+  resolveSpokenFollowUp,
+} from "./format-utils";
 import {
   FoodRelation,
   Language,
@@ -116,7 +121,7 @@ const CLINICAL_NOTE_JSON_SCHEMA = {
     followUpDate: {
       type: "string",
       description:
-        "Follow-up date AND clock time if mentioned e.g. 'Thu, 3 Dec 2026 · 11:00 AM'",
+        "Next upcoming follow-up in Asia/Kolkata, with the clock time. Example shape: 'Thu, 17 Dec 2026 · 6:00 PM'. Never a date that has already passed.",
     },
     consultTimings: { type: "string" },
     nextSteps: { type: "array", items: { type: "string" } },
@@ -231,15 +236,42 @@ const RELATION_LABELS: Record<Language, Record<FoodRelation, string>> = {
   },
 };
 
+function localizePatientPhrases(text: string, lang: Language): string {
+  if (!text || lang === "en") return text;
+  if (lang === "hi") {
+    return text
+      .replace(/\(thin layer\)/gi, "हल्की परत")
+      .replace(/\bthin topical layer\b/gi, "हल्की परत")
+      .replace(/\btopical thin layer\b/gi, "हल्की परत")
+      .replace(/\bthin layer\b/gi, "हल्की परत")
+      .replace(/\btake after meals\b/gi, "खाने के बाद लें")
+      .replace(/\bafter meals\b/gi, "खाने के बाद")
+      .replace(/\bapply twice daily on the wound\b/gi, "घाव पर दिन में दो बार लगाएं")
+      .replace(/\bfollow-up:\s*/gi, "अगली जांच: ")
+      .replace(/\b(\d{1,2}(?::\d{2})?)\s*a\.?m\.?\b/gi, "सुबह $1")
+      .replace(/\b(\d{1,2}(?::\d{2})?)\s*p\.?m\.?\b/gi, "शाम $1");
+  }
+  return text
+    .replace(/\(thin layer\)/gi, "పల్చని పొర")
+    .replace(/\bthin topical layer\b/gi, "పల్చని పొర")
+    .replace(/\btopical thin layer\b/gi, "పల్చని పొర")
+    .replace(/\bthin layer\b/gi, "పల్చని పొర")
+    .replace(/\btake after meals\b/gi, "భోజనం తర్వాత తీసుకోండి")
+    .replace(/\bafter meals\b/gi, "భోజనం తర్వాత")
+    .replace(/\bapply twice daily on the wound\b/gi, "గాయంపై రోజుకు రెండుసార్లు రాయండి")
+    .replace(/\bfollow-up:\s*/gi, "తదుపరి సందర్శన: ")
+    .replace(/\b(\d{1,2}(?::\d{2})?)\s*a\.?m\.?\b/gi, "ఉదయం $1")
+    .replace(/\b(\d{1,2}(?::\d{2})?)\s*p\.?m\.?\b/gi, "సాయంత్రం $1");
+}
+
 export function sanitizeIndicScript(text: string, lang: Language): string {
   if (!text) return text;
+  const localized = localizePatientPhrases(text, lang);
   if (lang === "hi") {
-    // Strip stray Bengali (\u0980-\u09FF) or Telugu (\u0C00-\u0C7F) characters
-    return text.replace(/[\u0980-\u09FF\u0C00-\u0C7F]+/g, "").replace(/\s{2,}/g, " ").trim();
+    return localized.replace(/[\u0980-\u09FF\u0C00-\u0C7F]+/g, "").replace(/\s{2,}/g, " ").trim();
   }
   if (lang === "te") {
-    // Strip stray Bengali (\u0980-\u09FF) or Devanagari (\u0900-\u097F) characters
-    return text.replace(/[\u0980-\u09FF\u0900-\u097F]+/g, "").replace(/\s{2,}/g, " ").trim();
+    return localized.replace(/[\u0980-\u09FF\u0900-\u097F]+/g, "").replace(/\s{2,}/g, " ").trim();
   }
   return text;
 }
@@ -364,6 +396,54 @@ export function localizeClinicPhrase(text: string, lang: Language): string {
     .replace(/\brepeat\b/gi, "మళ్ళీ");
 }
 
+const CLINICAL_PHRASES: Record<"hi" | "te", [RegExp, string][]> = {
+  hi: [
+    [/acute appendicitis — emergency theatre/i, "तीव्र अपेंडिसाइटिस — तुरंत ऑपरेशन थिएटर"],
+    [/fit for discharge — post-procedure recovery/i, "डिस्चार्ज के लिए तैयार — प्रक्रिया के बाद रिकवरी"],
+    [/imaging review — lungs clear/i, "इमेजिंग समीक्षा — फेफड़े साफ"],
+    [/essential hypertension — medication & lifestyle review/i, "उच्च रक्तचाप — दवा और दिनचर्या की समीक्षा"],
+    [/acute migraine \/ tension headache/i, "तीव्र माइग्रेन / तनाव सिरदर्द"],
+    [/cbc within expected range/i, "सीबीसी सामान्य सीमा में"],
+    [/nil by mouth\.? shift to theatre\.?/i, "ऑपरेशन से पहले कुछ न खाएं-पिएं। थिएटर शिफ्ट करें।"],
+    [/keep the dressing dry and review the wound in opd/i, "पट्टी सूखी रखें और घाव ओपीडी में दिखाएं"],
+    [/rest in a quiet, dark room during headache episodes and stay hydrated/i, "सिरदर्द में शांत अंधेरे कमरे में आराम करें और पानी पीते रहें"],
+    [/avoid skipped meals and bright screen triggers/i, "भूखे रहना और तेज स्क्रीन से बचें"],
+    [/reduce dietary salt intake \(<5 g\/day\) and take brisk 30-min daily walk/i, "नमक दिन में 5 ग्राम से कम रखें और 30 मिनट तेज चलें"],
+    [/maintain a home morning & evening bp log/i, "घर पर सुबह और शाम बीपी नोट करें"],
+    [/repeat chest x-ray only if breathlessness returns/i, "सांस फूलने पर ही छाती का एक्स-रे दोहराएं"],
+  ],
+  te: [
+    [/acute appendicitis — emergency theatre/i, "తీవ్రమైన అపెండిసైటిస్ — వెంటనే ఆపరేషన్ థియేటర్"],
+    [/fit for discharge — post-procedure recovery/i, "డిశ్చార్జ్‌కు సిద్ధం — ప్రక్రియ తర్వాత కోలుకుంటున్నారు"],
+    [/imaging review — lungs clear/i, "ఇమేజింగ్ సమీక్ష — ఊపిరితిత్తులు స్పష్టం"],
+    [/essential hypertension — medication & lifestyle review/i, "అధిక రక్తపోటు — మందు మరియు జీవనశైలి సమీక్ష"],
+    [/acute migraine \/ tension headache/i, "తీవ్రమైన మైగ్రేన్ / టెన్షన్ తలనొప్పి"],
+    [/cbc within expected range/i, "సీబీసీ సాధారణ పరిధిలో ఉంది"],
+    [/nil by mouth\.? shift to theatre\.?/i, "ఆపరేషన్‌కు ముందు ఏమీ తినకండి, తాగకండి. థియేటర్‌కు తరలించండి."],
+    [/keep the dressing dry and review the wound in opd/i, "డ్రెస్సింగ్ పొడిగా ఉంచి గాయాన్ని ఓపీడీలో చూపించండి"],
+    [/rest in a quiet, dark room during headache episodes and stay hydrated/i, "తలనొప్పి వచ్చినప్పుడు నిశ్శబ్దమైన చీకటి గదిలో విశ్రాంతి తీసుకుని నీళ్ళు తాగండి"],
+    [/avoid skipped meals and bright screen triggers/i, "భోజనం వదలకండి, ప్రకాశవంతమైన స్క్రీన్ నుంచి దూరంగా ఉండండి"],
+    [/reduce dietary salt intake \(<5 g\/day\) and take brisk 30-min daily walk/i, "ఉప్పు రోజుకు 5 గ్రాముల కంటే తక్కువ ఉంచి 30 నిమిషాలు వేగంగా నడవండి"],
+    [/maintain a home morning & evening bp log/i, "ఇంట్లో ఉదయం మరియు సాయంత్రం బీపీ రాసుకోండి"],
+    [/repeat chest x-ray only if breathlessness returns/i, "శ్వాస ఇబ్బంది వస్తేనే ఛాతీ ఎక్స్-రే మళ్ళీ తీయండి"],
+  ],
+};
+
+export function localizeClinicalText(text: string, lang: Language): string {
+  const raw = (text || "").trim();
+  if (!raw || lang === "en") return raw;
+  if (lang === "hi" && /[\u0900-\u097F]/.test(raw) && !/[A-Za-z]{4,}/.test(raw)) {
+    return raw;
+  }
+  if (lang === "te" && /[\u0C00-\u0C7F]/.test(raw) && !/[A-Za-z]{4,}/.test(raw)) {
+    return raw;
+  }
+  for (const [pattern, replacement] of CLINICAL_PHRASES[lang]) {
+    if (pattern.test(raw)) return replacement;
+  }
+  return localizeClinicPhrase(raw, lang);
+}
+
 function buildMedicineGuide(
   medicines: MedicineItem[],
   lang: Language
@@ -399,7 +479,10 @@ function buildMedicineGuide(
       relationText: RELATION_LABELS[lang][med.timing.relation],
       durationText: localizeDurationText(med.duration, lang),
       durationDays: parseDurationDays(med.duration),
-      instructions: sanitizeIndicScript(med.instructions || "", lang),
+      instructions: sanitizeIndicScript(
+        localizePatientPhrases(med.instructions || "", lang),
+        lang
+      ),
       reminderTimes: med.reminderTimes,
     };
   });
@@ -628,6 +711,112 @@ function applyAllergySafetyAudit(
   };
 }
 
+export class GeminiStructureError extends Error {
+  readonly kind: "rate_limit" | "error";
+
+  constructor(kind: "rate_limit" | "error") {
+    super(
+      kind === "rate_limit"
+        ? "Gemini is rate-limited. Your dictation is still in the box. Wait a moment and press Structure again."
+        : "Gemini could not structure this note. Your dictation is still in the box. Press Structure again."
+    );
+    this.name = "GeminiStructureError";
+    this.kind = kind;
+  }
+}
+
+function medicineToken(name: string): string {
+  const skip = new Set(["tablet", "ointment", "capsule", "cream", "syrup", "drop"]);
+  return (
+    (name.toLowerCase().match(/[a-z]{4,}/g) || []).find((word) => !skip.has(word)) || ""
+  );
+}
+
+const DRUG_ALIASES: { token: string; label: string; aliases: string[] }[] = [
+  { token: "mupirocin", label: "Mupirocin", aliases: ["mupirocin", "म्यूपिरोसिन", "म्युपिरोसिन", "म्युपीरोसिन"] },
+  { token: "metformin", label: "Metformin", aliases: ["metformin", "glycomet", "मेटफॉर्मिन", "ग्लाइकोमेट"] },
+  { token: "glimepiride", label: "Glimepiride", aliases: ["glimepiride", "ग्लाइमेपिराइड"] },
+  { token: "augmentin", label: "Augmentin", aliases: ["augmentin", "amoxicillin", "ऑगमेंटिन"] },
+  { token: "thyronorm", label: "Thyronorm", aliases: ["thyronorm", "levothyroxine", "थायरोनॉर्म"] },
+  { token: "paracetamol", label: "Paracetamol", aliases: ["paracetamol", "dolo", "पैरासिटामोल", "पैरासिटामॉल"] },
+  { token: "azithromycin", label: "Azithromycin", aliases: ["azithromycin", "azithro", "एजिथ्रोमाइसिन"] },
+  { token: "pantoprazole", label: "Pantoprazole", aliases: ["pantoprazole", "पैंटोप्राज़ोल", "पैंटोप्राजोल"] },
+  { token: "ibuprofen", label: "Ibuprofen", aliases: ["ibuprofen", "ब्रूफेन", "आइबुप्रोफेन"] },
+  { token: "naproxen", label: "Naproxen", aliases: ["naproxen", "नेप्रोक्सन"] },
+];
+
+function textHasAlias(raw: string, aliases: string[]): boolean {
+  const lower = raw.toLowerCase();
+  return aliases.some((alias) => lower.includes(alias.toLowerCase()) || raw.includes(alias));
+}
+
+function medicineMentioned(raw: string, name: string): boolean {
+  const token = medicineToken(name);
+  const lower = raw.toLowerCase();
+  if (token && lower.includes(token)) return true;
+  const group = DRUG_ALIASES.find(
+    (drug) =>
+      textHasAlias(name, drug.aliases) ||
+      name.toLowerCase().includes(drug.token)
+  );
+  if (group && textHasAlias(raw, group.aliases)) return true;
+  return !token;
+}
+
+function ensureDictatedMedicines(raw: string, medicines: MedicineItem[]): MedicineItem[] {
+  const kept = medicines.filter((item) => medicineMentioned(raw, item.name));
+  for (const drug of DRUG_ALIASES) {
+    if (!textHasAlias(raw, drug.aliases)) continue;
+    const present = kept.some(
+      (item) =>
+        item.name.toLowerCase().includes(drug.token) ||
+        textHasAlias(item.name, drug.aliases)
+    );
+    if (present) continue;
+    kept.push({
+      id: `med-spoken-${drug.token}-${kept.length}`,
+      name: drug.label,
+      dose: "",
+      frequencyCode: "",
+      timing: { morning: false, afternoon: false, night: false, relation: "anytime" },
+      duration: durationSpokenNear(raw, drug.token),
+      instructions: "",
+      lowConfidence: true,
+    });
+  }
+  return kept;
+}
+
+function durationSpokenNear(raw: string, name: string): string {
+  const token = medicineToken(name);
+  const lower = raw.toLowerCase();
+  const index = token ? lower.indexOf(token) : -1;
+  if (index < 0) return "";
+  const after = raw.slice(index, Math.min(raw.length, index + 90));
+  const clause = after.split(/[.\n।;]/)[0];
+  return clause.match(/(\d+\s*(?:days?|din|weeks?|months?))/i)?.[1] || "";
+}
+
+export function patientNameWarning(raw: string, openName: string): string | undefined {
+  const match = raw.match(
+    /\b(?:patient|mr|mrs|ms|shri|smt)\.?\s+([A-Za-z][A-Za-z]+(?:\s+[A-Za-z][A-Za-z]+){0,2})/i
+  );
+  if (!match) return undefined;
+  const said = match[1].toLowerCase();
+  const parts = openName.toLowerCase().split(/\s+/).filter((part) => part.length > 2);
+  if (parts.some((part) => said.includes(part))) return undefined;
+  return `This dictation names ${match[1]}, but the open case is ${openName}. Check the patient before you save or send.`;
+}
+
+function withPatientWarning(
+  note: StructuredClinicalNote,
+  raw: string,
+  openName: string
+): StructuredClinicalNote {
+  const warning = patientNameWarning(raw, openName);
+  return warning ? { ...note, patientNameWarning: warning } : note;
+}
+
 function preserveFollowUpTime(
   extractedFollowUp: string,
   rawDictation: string
@@ -712,7 +901,7 @@ export async function structureClinicalDictation(
         apiKey,
         apiVersion: "v1beta",
         httpOptions: {
-          timeout: 15000,
+          timeout: 45000,
           retryOptions: { attempts: 1 },
         },
       });
@@ -791,7 +980,12 @@ COMPLETE TRANSLATION & SCRIPT PURITY:
   - 'en': plain English
   - 'hi': pure Devanagari Hindi (only Latin medicine brand names & digits allowed; ZERO English filler words like "Review in" or "OPD" and ZERO Bengali/Telugu chars)
   - 'te': pure Telugu script (only Latin medicine brand names & digits allowed; ZERO English filler words and ZERO Bengali/Devanagari chars)
-Default consultTimings if not overridden: "${patient.availableTimings}".`;
+Default consultTimings if not overridden: "${patient.availableTimings}".
+TODAY is ${clinicTodayLabel()} in Asia/Kolkata.
+- A weekday without a calendar date means the next upcoming weekday. Never write a follow-up date that has already passed.
+- Do not copy a medicine, dose, or duration from an earlier visit. Include a medicine only if this dictation names it. A duration applies only to the medicine named in the same clause. If Metformin is for 30 days and Mupirocin has no duration, leave Mupirocin's duration as an empty string. Never reuse 5 days, 7 days, or 30 days from another medicine or from an example case.
+- If the dictation names a different person than ${patient.name}, still write the note for ${patient.name}.
+- A medicine spoken in Hindi, Hinglish, or English (for example Mupirocin, म्यूपिरोसिन, Metformin, मेटफॉर्मिन) belongs in medicines[]. Do not leave it only in nextSteps or care instructions.`;
 
       const promptText = `Patient: ${patient.name}, ${patient.age}Y/${patient.gender}, Preferred language: ${patient.preferredLanguage}
 Clinic timings: ${patient.availableTimings}
@@ -847,8 +1041,9 @@ ${rawDictation.trim()}
         if (cooldowns[model] && Date.now() < cooldowns[model]) {
           continue;
         }
+        for (let attempt = 0; attempt < 2 && !rawText; attempt += 1) {
         try {
-          const timeoutMs = 15_000;
+          const timeoutMs = 45_000;
           const interaction = await withTimeout(
             ai.interactions.create({
               model,
@@ -875,6 +1070,7 @@ ${rawDictation.trim()}
           }
           console.warn(`Gemini model ${model} failed, trying fallback:`, err);
         }
+        }
       }
 
       if (!rawText) {
@@ -882,21 +1078,25 @@ ${rawDictation.trim()}
       }
 
       const parsed = JSON.parse(rawText) as RawGeminiPayload;
-      const rawMeds: MedicineItem[] = (parsed.medicines || []).map(
-        (m, idx) => ({
-          id: `med-${Date.now()}-${idx}`,
-          name: m.name,
-          dose: m.dose,
-          frequencyCode: m.frequencyCode || "1-0-1",
-          timing: {
-            morning: Boolean(m.morning),
-            afternoon: Boolean(m.afternoon),
-            night: Boolean(m.night),
-            relation: m.relation || "after_food",
-          },
-          duration: m.duration || "5 days",
-          instructions: m.instructions || "",
-          lowConfidence: Boolean(m.lowConfidence),
+      const rawMeds: MedicineItem[] = ensureDictatedMedicines(
+        rawDictation,
+        (parsed.medicines || []).map((m, idx) => {
+          const spokenDuration = durationSpokenNear(rawDictation, m.name || "");
+          return {
+            id: `med-${Date.now()}-${idx}`,
+            name: m.name,
+            dose: m.dose,
+            frequencyCode: m.frequencyCode || "1-0-1",
+            timing: {
+              morning: Boolean(m.morning),
+              afternoon: Boolean(m.afternoon),
+              night: Boolean(m.night),
+              relation: m.relation || "after_food",
+            },
+            duration: spokenDuration,
+            instructions: m.instructions || "",
+            lowConfidence: Boolean(m.lowConfidence) || !spokenDuration,
+          };
         })
       );
 
@@ -908,8 +1108,11 @@ ${rawDictation.trim()}
       );
       const medicines = safetyAudit.medicines;
 
-      const resolvedFollowUp = preserveFollowUpTime(
-        parsed.followUpDate || patient.nextFollowUp || "Review in 5–7 days",
+      const resolvedFollowUp = resolveSpokenFollowUp(
+        preserveFollowUpTime(
+          parsed.followUpDate || patient.nextFollowUp || "Review in 5–7 days",
+          rawDictation
+        ),
         rawDictation
       );
       const resolvedTimings = parsed.consultTimings || patient.availableTimings;
@@ -988,18 +1191,38 @@ ${rawDictation.trim()}
         rawDictation
       );
 
-      return { structured, engine: "gemini" };
+      return {
+        structured: withPatientWarning(structured, rawDictation, patient.name),
+        engine: "gemini",
+      };
     } catch (err) {
-      console.error("Gemini structuring error, falling back to demo parser:", err);
+      console.error("Gemini structuring failed; using the basic parser:", err);
+      const fallback = withPatientWarning(
+        mergeAdditiveDraft(
+          parseDemoDictation(rawDictation, patient),
+          existingDraftVisit,
+          rawDictation
+        ),
+        rawDictation,
+        patient.name
+      );
+      return {
+        structured: { ...fallback, basicParserUsed: true },
+        engine: "demo",
+      };
     }
   }
 
   // Deterministic clinical demo fallback when GEMINI_API_KEY is not set
   return {
-    structured: mergeAdditiveDraft(
-      parseDemoDictation(rawDictation, patient),
-      existingDraftVisit,
-      rawDictation
+    structured: withPatientWarning(
+      mergeAdditiveDraft(
+        parseDemoDictation(rawDictation, patient),
+        existingDraftVisit,
+        rawDictation
+      ),
+      rawDictation,
+      patient.name
     ),
     engine: "demo",
   };
@@ -1036,7 +1259,7 @@ function parseFrequencyCode(text: string): {
   return { code: "1-0-0", morning: true, afternoon: false, night: false };
 }
 
-function parseDemoDictation(
+export function parseDemoDictation(
   raw: string,
   patient: PatientCase
 ): StructuredClinicalNote {
@@ -1170,33 +1393,43 @@ function parseDemoDictation(
         Math.min(raw.length, match.index + 120)
       );
       const freq = parseFrequencyCode(windowText);
-      const durMatch = windowText.match(/(\d+\s*(?:days?|din|weeks?|months?))/i);
+      const frequencySpoken = /\b[01]-[01]-[01]\b|sos|\bbd\b|\btds\b|twice|thrice|bedtime/i.test(
+        windowText
+      );
+      const strength = windowText.match(/\d+(?:\.\d+)?\s*(?:mg|mcg|ml|%|g)\b/i)?.[0] || "";
+      const token =
+        raw.slice(match.index!).match(/^[A-Za-z]+/)?.[0] || match[0];
+      const spokenName = `${token}${strength ? ` ${strength}` : ""}`;
+      const duration = durationSpokenNear(raw, match[0]);
       const relation: FoodRelation = /empty stomach|khali pet|before|pehle/i.test(
         windowText
       )
         ? "before_food"
         : /after|baad|tarvata/i.test(windowText)
         ? "after_food"
-        : rule.defaultRelation;
+        : "anytime";
 
       medicines.push({
         id: `med-demo-${Date.now()}-${i}`,
-        name: rule.name,
-        dose: rule.defaultDose,
-        frequencyCode: freq.code,
+        name: spokenName,
+        dose: strength,
+        frequencyCode: frequencySpoken ? freq.code : "",
         timing: {
-          morning: freq.morning,
-          afternoon: freq.afternoon,
-          night: freq.night,
+          morning: frequencySpoken ? freq.morning : false,
+          afternoon: frequencySpoken ? freq.afternoon : false,
+          night: frequencySpoken ? freq.night : false,
           relation,
         },
-        duration: durMatch ? durMatch[1] : rule.defaultDuration,
-        instructions: rule.defaultInstr,
-        lowConfidence: !durMatch,
+        duration,
+        instructions: "",
+        lowConfidence: !duration || !strength,
       });
 
-      if (!durMatch) {
+      if (!duration) {
         lowConfidenceFields.push(`medicines[${medicines.length - 1}].duration`);
+      }
+      if (!strength) {
+        lowConfidenceFields.push(`medicines[${medicines.length - 1}].dose`);
       }
     }
   });
@@ -1213,45 +1446,68 @@ function parseDemoDictation(
         Math.min(raw.length, m.index + 110)
       );
       const freq = parseFrequencyCode(windowText);
+      const frequencySpoken = /\b[01]-[01]-[01]\b|sos|\bbd\b|\btds\b|twice|thrice|bedtime/i.test(
+        windowText
+      );
       const durMatch = windowText.match(/(\d+\s*(?:days?|din|weeks?|months?))/i);
+      const strength = windowText.match(/\d+(?:\.\d+)?\s*(?:mg|mcg|ml|%|g)\b/i)?.[0] || "";
       medicines.push({
         id: `med-gen-${Date.now()}-${medicines.length}`,
         name: fullName,
-        dose: "1 unit",
-        frequencyCode: freq.code,
+        dose: strength,
+        frequencyCode: frequencySpoken ? freq.code : "",
         timing: {
-          morning: freq.morning,
-          afternoon: freq.afternoon,
-          night: freq.night,
-          relation: /before|empty/i.test(windowText) ? "before_food" : "after_food",
+          morning: frequencySpoken ? freq.morning : false,
+          afternoon: frequencySpoken ? freq.afternoon : false,
+          night: frequencySpoken ? freq.night : false,
+          relation: /before|empty/i.test(windowText)
+            ? "before_food"
+            : /after/i.test(windowText)
+            ? "after_food"
+            : "anytime",
         },
-        duration: durMatch ? durMatch[1] : "5 days",
-        instructions: "Follow prescribed timing",
-        lowConfidence: !durMatch,
+        duration: durMatch ? durMatch[1] : "",
+        instructions: "",
+        lowConfidence: !durMatch || !strength,
       });
     }
   }
 
-  if (medicines.length === 0) {
-    medicines.push({
-      id: `med-demo-${Date.now()}-0`,
-      name: "Review prescribed medication from dictation",
-      dose: "As directed",
-      frequencyCode: "1-0-1",
-      timing: { morning: true, afternoon: false, night: true, relation: "after_food" },
-      duration: "5 days",
-      instructions: raw.slice(0, 100),
-      lowConfidence: true,
-    });
-    lowConfidenceFields.push("medicines[0].name", "medicines[0].dose");
-  }
-
   // Context-aware clinical extraction across ailments
-  let chiefComplaint = `${patient.visitType === "teleconsult" ? "Tele-consult" : "OPD"} follow-up review`;
-  let diagnosis = "Clinical review — verify impression";
-  let followUpDate = "Review in 5–7 days";
+  const firstSentence = raw.split(/[.।]/)[0]?.trim() || "";
+  let chiefComplaint = firstSentence;
+  let diagnosis = "";
+  let followUpDate = "";
 
-  if (lower.includes("ulcer") || lower.includes("hba1c") || lower.includes("ghav")) {
+  if (/appendic|emergency theatre|nil by mouth/.test(lower)) {
+    chiefComplaint =
+      raw.split(/[.।]/)[0]?.trim() ||
+      "Acute right iliac fossa pain — emergency surgical review";
+    diagnosis = "Acute appendicitis — emergency theatre";
+    nextSteps.push("Nil by mouth. Shift to theatre.");
+    redFlags.push("Sudden rigid abdomen, fainting, or high fever before theatre");
+    followUpDate = "Immediate — operating theatre";
+  } else if (/discharge summary|fit for discharge|ready for discharge/.test(lower)) {
+    chiefComplaint =
+      raw.split(/[.।]/)[0]?.trim() || "Post-procedure recovery, fit for discharge";
+    diagnosis = "Fit for discharge — post-procedure recovery";
+    nextSteps.push("Keep the dressing dry and review the wound in OPD");
+    redFlags.push("Fever, jaundice, vomiting, or severe abdominal pain after discharge");
+    followUpDate = "Review in 7 days (OPD 10:00 AM – 1:30 PM)";
+  } else if (/imaging note|chest x-ray|x-ray pa/.test(lower)) {
+    chiefComplaint =
+      raw.split(/[.।]/)[0]?.trim() || "Imaging review of chest radiograph";
+    diagnosis = "Imaging review — lungs clear";
+    nextSteps.push("Repeat chest X-ray only if breathlessness returns");
+    redFlags.push("Breathlessness at rest, chest pain, or coughing blood");
+    followUpDate = "Review in 7 days if cough persists";
+  } else if (/^\s*lab report\b|cbc within|entered lab values/.test(lower)) {
+    chiefComplaint = raw.split(/[.।]/)[0]?.trim() || "Laboratory report for clinical correlation";
+    diagnosis = "CBC within expected range";
+    nextSteps.push("Correlate the report with symptoms; no new medicine from this lab sheet");
+    redFlags.push("Bleeding, high fever, or sudden weakness");
+    followUpDate = "Routine OPD if symptoms change";
+  } else if (lower.includes("ulcer") || lower.includes("hba1c") || lower.includes("ghav")) {
     chiefComplaint = "Diabetic foot ulcer Day 5 review with HbA1c 8.4% & FBS 164 mg/dL";
     diagnosis = "Type 2 Diabetes Mellitus (sub-optimal control) with healing right foot ulcer";
     nextSteps.push(
@@ -1263,7 +1519,7 @@ function parseDemoDictation(
       "Increasing swelling, pus discharge, or foul odor from the foot",
       "Fever or spreading redness up the leg"
     );
-    followUpDate = "Thu, 3 Dec 2026 · 6:00 PM – 7:30 PM (Tele-consult)";
+    followUpDate = "Review in 7 days";
   } else if (lower.includes("tsh") || lower.includes("thyroid") || lower.includes("cough")) {
     chiefComplaint = "10-day dry cough; TSH elevated at 7.8 µIU/mL, CBC normal";
     diagnosis = "Mild Hypothyroidism + Post-viral Dry Cough";
@@ -1324,20 +1580,51 @@ function parseDemoDictation(
     testsOrdered.push("CBC if fever persists beyond Day 3");
     redFlags.push("Fever > 103°F, breathlessness, confusion, or chest tightness");
   } else {
-    chiefComplaint = raw.split(/[.।]/)[0]?.trim() || chiefComplaint;
-    diagnosis = raw.split(/[.।]/)[0]?.trim() || "General Clinical Consultation";
+    chiefComplaint = firstSentence || chiefComplaint;
+    diagnosis = "";
     lowConfidenceFields.push("diagnosis");
-    nextSteps.push("Follow prescribed medication schedule and hydration");
-    redFlags.push("High fever, breathing difficulty, or worsening symptoms");
   }
 
-  const resolvedFollowUp = preserveFollowUpTime(followUpDate, raw);
+  const mentioned = (phrase: string) => {
+    const numbers = phrase.match(/\d+(?:[.,]\d+)?/g) || [];
+    if (numbers.some((n) => !raw.includes(n.replace(",", "")))) return false;
+    const tokens = phrase.toLowerCase().match(/[a-z]{5,}/g) || [];
+    if (tokens.length === 0) return numbers.length > 0 || phrase.length === 0;
+    return tokens.some((token) => lower.includes(token));
+  };
+  if (chiefComplaint && !mentioned(chiefComplaint) && chiefComplaint !== firstSentence) {
+    chiefComplaint = firstSentence;
+    lowConfidenceFields.push("chiefComplaint");
+  }
+  if (diagnosis && !mentioned(diagnosis)) {
+    diagnosis = "";
+    lowConfidenceFields.push("diagnosis");
+  }
+  if (followUpDate && !mentioned(followUpDate)) followUpDate = "";
+  const spokenSteps = nextSteps.filter(mentioned);
+  const spokenFlags = redFlags.filter(mentioned);
+  const spokenTests = testsOrdered.filter(mentioned);
+  nextSteps.length = 0;
+  nextSteps.push(...spokenSteps);
+  redFlags.length = 0;
+  redFlags.push(...spokenFlags);
+  testsOrdered.length = 0;
+  testsOrdered.push(...spokenTests);
+
+  const resolvedFollowUp = resolveSpokenFollowUp(
+    preserveFollowUpTime(followUpDate, raw),
+    raw
+  );
   const completedTests = patient.attachments
     .filter((a) => a.testStatus === "completed")
     .map((a) => a.title);
 
   const allergiesText = patient.patientBrief?.allergies?.trim() || "";
-  const safetyAudit = applyAllergySafetyAudit(allergiesText, raw, medicines);
+  const safetyAudit = applyAllergySafetyAudit(
+    allergiesText,
+    raw,
+    ensureDictatedMedicines(raw, medicines)
+  );
 
   const firstName = patient.name.split(" ")[0];
   const structured: StructuredClinicalNote = {
@@ -1360,7 +1647,7 @@ function parseDemoDictation(
         language: "en",
         greeting: `Hello ${firstName},`,
         summaryText: `${diagnosis}. Follow your updated medicine timings carefully and check the care steps below.`,
-        careInstructions: nextSteps,
+        careInstructions: nextSteps.map((step) => localizeClinicalText(step, "en")),
         medicineGuide: buildMedicineGuide(safetyAudit.medicines, "en"),
         followUpNote: `Next follow-up: ${resolvedFollowUp}`,
         redFlagsTitle: "Go to hospital immediately if:",
@@ -1374,7 +1661,7 @@ function parseDemoDictation(
       hi: {
         language: "hi",
         greeting: `नमस्ते ${firstName} जी,`,
-        summaryText: `आपकी जांच के अनुसार: ${diagnosis}। नीचे दिए गए समय के अनुसार दवाइयां लें और देखभाल के निर्देशों का पालन करें।`,
+        summaryText: `आपकी जांच के अनुसार: ${localizeClinicalText(diagnosis, "hi")}। नीचे दिए गए समय के अनुसार दवाइयां लें और देखभाल के निर्देशों का पालन करें।`,
         careInstructions: nextSteps.map((s) =>
           s.includes("saline") || s.includes("dressing")
             ? "रोज़ नॉर्मल सलाइन और बीटाडीन से साफ़ ड्रेसिंग करें, और ढीली/नरम चप्पल पहनें।"
@@ -1382,7 +1669,7 @@ function parseDemoDictation(
             ? "थायरॉयड की गोली लेने के 45 मिनट बाद ही चाय या नाश्ता करें।"
             : s.includes("hydration") || s.includes("ORS")
             ? "दिन भर ORS, नारियल पानी और हल्का घर का बना पौष्टिक भोजन लें।"
-            : s
+            : localizeClinicalText(s, "hi")
         ),
         medicineGuide: buildMedicineGuide(safetyAudit.medicines, "hi"),
         followUpNote: localizeClinicPhrase(`अगली जांच: ${resolvedFollowUp}`, "hi"),
@@ -1391,7 +1678,7 @@ function parseDemoDictation(
           "तेज़ बुखार, सांस लेने में तकलीफ़, या लक्षण बढ़ें",
           ...(redFlags.length > 0 ? [redFlags[0]] : []),
         ],
-        localizedDiagnosis: diagnosis,
+        localizedDiagnosis: localizeClinicalText(diagnosis, "hi"),
         localizedFollowUp: localizeClinicPhrase(resolvedFollowUp, "hi"),
         localizedTimings: localizeClinicPhrase(patient.availableTimings, "hi"),
         localizedTestsOrdered: testsOrdered.map((t) => localizeClinicPhrase(t, "hi")),
@@ -1400,7 +1687,7 @@ function parseDemoDictation(
       te: {
         language: "te",
         greeting: `నమస్కారం ${firstName} గారు,`,
-        summaryText: `మీ రిపోర్టుల ప్రకారం: ${diagnosis}. కింద ఇచ్చిన సమయాల్లో మందులు వేసుకుని జాగ్రత్తలు పాటించండి.`,
+        summaryText: `మీ రిపోర్టుల ప్రకారం: ${localizeClinicalText(diagnosis, "te")}. కింద ఇచ్చిన సమయాల్లో మందులు వేసుకుని జాగ్రత్తలు పాటించండి.`,
         careInstructions: nextSteps.map((s) =>
           s.includes("Thyronorm")
             ? "ఉదయం ఖాళీ కడుపుతో Thyronorm వేసుకుని 45 నిమిషాల తర్వాత టిఫిన్ చేయండి."
@@ -1408,7 +1695,7 @@ function parseDemoDictation(
             ? "రోజుకు రెండుసార్లు వేడి నీటి ఆవిరి పట్టండి."
             : s.includes("dressing")
             ? "రోజూ శుభ్రంగా డ్రెస్సింగ్ చేయండి మరియు మెత్తటి చెప్పులు వాడండి."
-            : s
+            : localizeClinicalText(s, "te")
         ),
         medicineGuide: buildMedicineGuide(safetyAudit.medicines, "te"),
         followUpNote: localizeClinicPhrase(`తదుపరి పరీక్ష: ${resolvedFollowUp}`, "te"),
@@ -1417,7 +1704,7 @@ function parseDemoDictation(
           "తీవ్రమైన జ్వరం, శ్వాస తీసుకోవడంలో ఇబ్బంది లేదా లక్షణాలు పెరిగితే",
           ...(redFlags.length > 0 ? [redFlags[0]] : []),
         ],
-        localizedDiagnosis: diagnosis,
+        localizedDiagnosis: localizeClinicalText(diagnosis, "te"),
         localizedFollowUp: localizeClinicPhrase(resolvedFollowUp, "te"),
         localizedTimings: localizeClinicPhrase(patient.availableTimings, "te"),
         localizedTestsOrdered: testsOrdered.map((t) => localizeClinicPhrase(t, "te")),
@@ -1427,6 +1714,14 @@ function parseDemoDictation(
   };
 
   return structured;
+}
+
+/** Deterministic structuring used when Gemini is unset, and for example-board seeds. */
+export function structureWithDemoParser(
+  rawDictation: string,
+  patient: PatientCase
+): StructuredClinicalNote {
+  return parseDemoDictation(rawDictation, patient);
 }
 
 export function formatPatientDispatchMessage(

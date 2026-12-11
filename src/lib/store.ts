@@ -4,6 +4,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import { MongoClient } from "mongodb";
 import { createSeedCases, DEFAULT_CLINIC_NAME, DEFAULT_DOCTOR_NAME, DEFAULT_TIMINGS } from "./seed-data";
+import { freshShareExpiry } from "./share-link";
 import { Language, PatientCase } from "./types";
 
 const DATA_FILE = path.join(process.cwd(), "data", "okdoc-store.json");
@@ -67,7 +68,8 @@ export function isDemoSeedCaseId(id?: string | null): boolean {
   return (
     id === "case-ramesh-kumar" ||
     id === "case-lakshmi-devi" ||
-    id === "case-ananya-sharma"
+    id === "case-ananya-sharma" ||
+    Boolean(id && id.startsWith("case-demo-"))
   );
 }
 
@@ -129,10 +131,9 @@ async function getMongoCollection() {
 }
 
 async function readLocalCases(): Promise<PatientCase[]> {
-  if (globalForStore.__okdocMemoryCases) {
-    return globalForStore.__okdocMemoryCases;
-  }
-
+  // Prefer the JSON file. Next.js can serve the page and the API from
+  // different workers, and a worker-local memory cache would hide a save
+  // that another worker already wrote to disk.
   try {
     const raw = await fs.readFile(DATA_FILE, "utf-8");
     const parsed = JSON.parse(raw) as PatientCase[];
@@ -141,7 +142,11 @@ async function readLocalCases(): Promise<PatientCase[]> {
       return parsed;
     }
   } catch {
-    // File does not exist yet or read-only FS
+    // File does not exist yet or the filesystem is read-only.
+  }
+
+  if (globalForStore.__okdocMemoryCases?.length) {
+    return globalForStore.__okdocMemoryCases;
   }
 
   const seeded = createSeedCases();
@@ -184,16 +189,35 @@ export async function listCases(): Promise<PatientCase[]> {
   );
 }
 
+async function seedMongoIfEmpty(
+  col: NonNullable<Awaited<ReturnType<typeof getMongoCollection>>>
+): Promise<void> {
+  const count = await col.estimatedDocumentCount();
+  if (count > 0) return;
+  const seeded = createSeedCases();
+  await col.insertMany(seeded.map((item) => ({ ...item })));
+}
+
 export async function getCaseById(id: string): Promise<PatientCase | null> {
-  const cases = await listCases();
-  return cases.find((c) => c.id === id) ?? null;
+  const col = await getMongoCollection();
+  if (col) {
+    await seedMongoIfEmpty(col);
+    return col.findOne({ id }, { projection: { _id: 0 } });
+  }
+  const local = await readLocalCases();
+  return local.find((item) => item.id === id) ?? null;
 }
 
 export async function getCaseByShareToken(
   token: string
 ): Promise<PatientCase | null> {
-  const cases = await listCases();
-  return cases.find((c) => c.shareToken === token) ?? null;
+  const col = await getMongoCollection();
+  if (col) {
+    await seedMongoIfEmpty(col);
+    return col.findOne({ shareToken: token }, { projection: { _id: 0 } });
+  }
+  const local = await readLocalCases();
+  return local.find((item) => item.shareToken === token) ?? null;
 }
 
 export async function saveCase(updated: PatientCase): Promise<PatientCase> {
@@ -281,6 +305,7 @@ export async function createNewCase(
         ]
       : [],
     visits: [],
+    shareExpiresAt: freshShareExpiry(),
   };
 
   return saveCase(newCase);

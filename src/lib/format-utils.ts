@@ -160,8 +160,11 @@ export const TEST_CATEGORY_META: Record<
   lipid_cardiac: { label: "Lipid / Cardiac", short: "Cardiac" },
   liver_kidney: { label: "Liver / Kidney (LFT/KFT)", short: "LFT / KFT" },
   imaging_xray: { label: "Imaging / X-Ray / Scan", short: "Imaging" },
+  ultrasound: { label: "Ultrasound", short: "Ultrasound" },
+  pharmacy_bill: { label: "Pharmacy bill", short: "Pharmacy bill" },
+  prescription: { label: "Prescription", short: "Prescription" },
   wound_photo: { label: "Wound / Clinical Photo", short: "Clinical Photo" },
-  other: { label: "Other Lab Report", short: "Lab Report" },
+  other: { label: "Other document", short: "Document" },
 };
 
 export const LANG_TAG: Record<Language, string> = {
@@ -171,6 +174,19 @@ export const LANG_TAG: Record<Language, string> = {
 };
 
 /**
+ * Turn "6:00 p.m.", "6:30 P.M.", "a. m." and "shaam 6 baje" into "6:00 pm" / "6 pm".
+ * The replacement keeps the space after the meridiem, and running it twice is a no-op.
+ */
+export function normalizeSpokenTime(text: string): string {
+  const source = text || "";
+  return source
+    .replace(/\bshaam\s+(\d{1,2})(?::(\d{2}))?(?:\s*baje)?/gi, (_, hour: string, minute?: string) =>
+      minute ? `${hour}:${minute} pm` : `${hour} pm`
+    )
+    .replace(/\b([ap])\s*\.?\s*m\b\.?/gi, "$1m");
+}
+
+/**
  * Parses a clinical follow-up string like "Thu, 3 Dec 2026 · 6:00 PM",
  * "After 6 weeks", "In 5 days", or "2026-12-15" into a local Date.
  */
@@ -178,7 +194,7 @@ export function parseFollowUpDate(
   followUpText: string,
   now: Date = new Date()
 ): Date {
-  const text = (followUpText || "").trim();
+  const text = normalizeSpokenTime(followUpText || "").trim();
   const base = new Date(now);
   base.setSeconds(0, 0);
 
@@ -263,6 +279,7 @@ export function parseFollowUpDate(
   }
 
   // 3. Relative durations: "72 hours", "after 6 weeks", "in 5 days", "2 months", "tomorrow", "today"
+  let usedRelativeHours = false;
   if (!dateMatched) {
     const relHour = text.match(/\b(\d+)\s*(?:hours?|hrs?|hr)\b/i);
     const relWeek = text.match(/\b(\d+)\s*(?:weeks?|wks?)\b/i);
@@ -277,6 +294,7 @@ export function parseFollowUpDate(
     } else if (relHour) {
       target = new Date(base.getTime() + Number(relHour[1]) * 60 * 60 * 1000);
       dateMatched = true;
+      usedRelativeHours = true;
     } else if (relWeek) {
       target = new Date(
         base.getTime() + Number(relWeek[1]) * 7 * 24 * 60 * 60 * 1000
@@ -316,21 +334,110 @@ export function parseFollowUpDate(
     }
   }
 
-  // Extract explicit clock time (e.g. "6:00 PM", "10:30 AM") or default to 10:00 AM
-  const timeMatch = text.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
+  // Extract explicit clock time (e.g. "6:00 PM", "10:30 AM") or default to 10:00 AM.
+  // A relative hour offset such as "Review in 72 hours" already carries the visit clock.
+  // Overwriting it with 10:00 AM drops the time the doctor actually meant.
+  const timeMatch = text.match(
+    /\b(\d{1,2})(?::(\d{2}))?\s*(a\s*\.?\s*m\s*\.?|p\s*\.?\s*m\s*\.?)\b/i
+  );
+  if (usedRelativeHours && !timeMatch) {
+    return target;
+  }
   let hour = 10;
   let minute = 0;
   if (timeMatch) {
     hour = Number(timeMatch[1]);
     minute = timeMatch[2] ? Number(timeMatch[2]) : 0;
-    const meridiem = timeMatch[3].toLowerCase();
+    const meridiem = timeMatch[3].toLowerCase().replace(/[\s.]/g, "");
     if (meridiem === "pm" && hour < 12) hour += 12;
     if (meridiem === "am" && hour === 12) hour = 0;
-  } else if (/evening|tele/i.test(text)) {
+  } else if (/evening|tele|shaam/i.test(text)) {
     hour = 18;
   }
   target.setHours(hour, minute, 0, 0);
   return target;
+}
+
+const WEEKDAY_WORD =
+  /\b(sun(?:day)?|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?)\b/i;
+const CALENDAR_DATE =
+  /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
+
+/** A Date whose local fields match the clock in India, so weekday math is IST. */
+export function istWallClock(now = new Date()): Date {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const read = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((part) => part.type === type)?.value);
+  return new Date(
+    read("year"),
+    read("month") - 1,
+    read("day"),
+    read("hour"),
+    read("minute"),
+    read("second")
+  );
+}
+
+export function clinicTodayLabel(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(now);
+}
+
+export function formatFollowUpStamp(date: Date): string {
+  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const months = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+  ];
+  let hour = date.getHours();
+  const minute = String(date.getMinutes()).padStart(2, "0");
+  const meridiem = hour >= 12 ? "PM" : "AM";
+  hour = hour % 12 || 12;
+  return `${days[date.getDay()]}, ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()} · ${hour}:${minute} ${meridiem}`;
+}
+
+/**
+ * A weekday with no calendar date is the next upcoming day in IST.
+ * An explicit day and month spoken by the doctor is kept.
+ */
+export function resolveSpokenFollowUp(
+  extracted: string,
+  rawDictation: string,
+  now = new Date()
+): string {
+  const spokenSource = normalizeSpokenTime(rawDictation);
+  const spoken =
+    spokenSource.match(
+      /(?:follow[\s-]?up|review on|come back|revisit|next consult)[^.\n।]{0,120}/i
+    )?.[0] || "";
+  const ist = istWallClock(now);
+  const spokenCalendar =
+    CALENDAR_DATE.test(spoken) || /\b20\d{2}-\d{2}-\d{2}\b/.test(spoken);
+  if (spoken && spokenCalendar) {
+    return formatFollowUpStamp(parseFollowUpDate(spoken, ist));
+  }
+  const source = spoken || extracted || "";
+  const namesWeekday = WEEKDAY_WORD.test(source);
+  if (!namesWeekday) return (extracted || source).trim();
+  let target = parseFollowUpDate(source, ist);
+  while (target.getTime() + 60_000 < ist.getTime()) {
+    target = new Date(target.getTime() + 7 * 24 * 60 * 60 * 1000);
+  }
+  return formatFollowUpStamp(target);
 }
 
 function formatLocalIcsStamp(d: Date): string {

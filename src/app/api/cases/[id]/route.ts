@@ -1,18 +1,71 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   isDoctorAuthenticatedRequest,
+  sessionDoctorId,
   unauthorizedDoctorResponse,
 } from "@/lib/auth";
+import { freshShareExpiry, newShareToken } from "@/lib/share-link";
 import { deleteCaseById, getCaseById, saveCase } from "@/lib/store";
 import {
   ConsultationSessionRecord,
   DispatchRecord,
+  DocumentParse,
+  ParsedFinding,
   PatientAttachment,
   PatientCase,
   PatientMessage,
   PatientPreConsultBrief,
   VisitNote,
 } from "@/lib/types";
+
+function sanitizeDocumentParse(
+  input: DocumentParse,
+  previous: DocumentParse,
+  now: string
+): DocumentParse {
+  const findings: ParsedFinding[] = Array.isArray(input.findings)
+    ? input.findings.slice(0, 24).map((item, index) => ({
+        id: String(item.id || `find-${index + 1}`).slice(0, 40),
+        kind:
+          item.kind === "lab" ||
+          item.kind === "medicine" ||
+          item.kind === "impression" ||
+          item.kind === "follow_up"
+            ? item.kind
+            : "impression",
+        label: String(item.label || "").slice(0, 120),
+        value: String(item.value || "").slice(0, 240),
+        unit: item.unit ? String(item.unit).slice(0, 24) : undefined,
+        referenceRange: item.referenceRange
+          ? String(item.referenceRange).slice(0, 40)
+          : undefined,
+        abnormal: Boolean(item.abnormal),
+        dose: item.dose ? String(item.dose).slice(0, 80) : undefined,
+        frequency: item.frequency ? String(item.frequency).slice(0, 40) : undefined,
+        duration: item.duration ? String(item.duration).slice(0, 40) : undefined,
+        cost: item.cost ? String(item.cost).slice(0, 24) : undefined,
+      }))
+    : previous.findings;
+
+  const confirmed = Boolean(input.confirmed);
+  return {
+    documentType: String(input.documentType || previous.documentType).slice(0, 80),
+    documentDate: String(input.documentDate || previous.documentDate).slice(0, 40),
+    summary: String(input.summary || previous.summary).slice(0, 800),
+    findings,
+    actionLine: String(input.actionLine ?? previous.actionLine).slice(0, 280),
+    actionDone: Boolean(input.actionDone),
+    actionCompletedAt: input.actionDone ? input.actionCompletedAt || now : undefined,
+    source: previous.source,
+    confirmed,
+    confirmedAt: confirmed ? input.confirmedAt || now : undefined,
+    note: previous.note,
+    confidence:
+      input.confidence === "low" || input.confidence === "high"
+        ? input.confidence
+        : previous.confidence,
+  };
+}
 
 export async function GET(
   req: NextRequest,
@@ -50,12 +103,26 @@ export async function PATCH(
     if (body.action === "upsert_visit" && body.visit) {
       const incoming = body.visit as VisitNote;
       const isDraft = incoming.status === "draft";
+      const prior = updated.visits.find((visit) => visit.id === incoming.id);
+      const approving = !isDraft && Boolean(incoming.structured?.doctorApproved);
+      const keepStamp =
+        approving && prior?.structured.doctorApproved && prior.structured.approvedAt;
       const visitToSave: VisitNote = {
         ...incoming,
         updatedAt: now,
         structured: {
           ...incoming.structured,
-          doctorApproved: isDraft ? false : Boolean(incoming.structured?.doctorApproved),
+          doctorApproved: approving,
+          approvedBy: approving
+            ? keepStamp
+              ? prior?.structured.approvedBy
+              : (await sessionDoctorId(req)) || prior?.structured.approvedBy
+            : undefined,
+          approvedAt: approving
+            ? keepStamp
+              ? prior?.structured.approvedAt
+              : now
+            : undefined,
         },
       };
 
@@ -196,6 +263,98 @@ export async function PATCH(
         lastPreview: session?.transcript
           ? `Recorded consult (${session.durationSec || 0}s): ${session.transcript.slice(0, 90)}`
           : `Updated patient brief & vitals`,
+      };
+    } else if (body.action === "toggle_parsed_action" && body.attachmentId) {
+      const attachmentId = String(body.attachmentId);
+      updated = {
+        ...updated,
+        attachments: updated.attachments.map((att) => {
+          if (att.id !== attachmentId || !att.parsed) return att;
+          const done = !att.parsed.actionDone;
+          return {
+            ...att,
+            parsed: {
+              ...att.parsed,
+              actionDone: done,
+              actionCompletedAt: done ? now : undefined,
+            },
+          };
+        }),
+        lastActivityAt: now,
+      };
+    } else if (body.action === "save_parsed_document" && body.attachmentId && body.parsed) {
+      const attachmentId = String(body.attachmentId);
+      updated = {
+        ...updated,
+        attachments: updated.attachments.map((att) => {
+          if (att.id !== attachmentId || !att.parsed) return att;
+          return { ...att, parsed: sanitizeDocumentParse(body.parsed, att.parsed, now) };
+        }),
+        lastActivityAt: now,
+      };
+    } else if (body.action === "revoke_share") {
+      updated = {
+        ...updated,
+        shareRevokedAt: now,
+        lastActivityAt: now,
+        lastPreview: "Patient link revoked",
+      };
+    } else if (body.action === "reissue_share") {
+      updated = {
+        ...updated,
+        shareToken: newShareToken(updated.name),
+        shareExpiresAt: freshShareExpiry(),
+        shareRevokedAt: undefined,
+        lastActivityAt: now,
+        lastPreview: "New patient link issued",
+      };
+    } else if (body.action === "toggle_action" && body.actionItemId) {
+      const actionItemId = String(body.actionItemId);
+      updated = {
+        ...updated,
+        actionItems: (updated.actionItems || []).map((item) =>
+          item.id === actionItemId
+            ? {
+                ...item,
+                done: !item.done,
+                completedAt: item.done ? undefined : now,
+              }
+            : item
+        ),
+        lastActivityAt: now,
+      };
+    } else if (body.action === "set_surgery" && body.surgery) {
+      const procedure =
+        typeof body.surgery.procedure === "string"
+          ? body.surgery.procedure.trim()
+          : "";
+      const theatre =
+        typeof body.surgery.theatre === "string" && body.surgery.theatre.trim()
+          ? body.surgery.theatre.trim()
+          : "OT-1";
+      const scheduled = new Date(String(body.surgery.scheduledAt || ""));
+      if (!procedure || Number.isNaN(scheduled.getTime())) {
+        return NextResponse.json(
+          { error: "Surgery needs a procedure and a valid time." },
+          { status: 400 }
+        );
+      }
+      updated = {
+        ...updated,
+        surgery: {
+          procedure: procedure.slice(0, 140),
+          theatre: theatre.slice(0, 40),
+          scheduledAt: scheduled.toISOString(),
+        },
+        lastActivityAt: now,
+        lastPreview: `Surgery · ${procedure.slice(0, 80)}`,
+      };
+    } else if (body.action === "clear_surgery") {
+      updated = {
+        ...updated,
+        surgery: null,
+        lastActivityAt: now,
+        lastPreview: updated.lastPreview,
       };
     } else if (body.action === "update_contact") {
       updated = {

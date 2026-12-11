@@ -9,15 +9,186 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { PatientAttachment, TestCategory } from "@/lib/types";
+import { classifyParsedUpload } from "@/lib/clinical-sort";
+import { uploadNameWarning } from "@/lib/patient-name";
+import { DocumentParse, LabValue, PatientAttachment, TestCategory } from "@/lib/types";
 import { formatTimestamp, TEST_CATEGORY_META } from "@/lib/format-utils";
+
+function ParseSummary({ parsed }: { parsed: DocumentParse }) {
+  return (
+    <div className="w-full rounded-xl bg-white dark:bg-[#101827] ring-1 ring-slate-200 dark:ring-slate-700 p-4 space-y-2">
+      <p className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+        {parsed.documentType}
+        {parsed.documentDate ? ` · ${parsed.documentDate}` : ""}
+      </p>
+      <p className="text-sm text-slate-700 dark:text-slate-200">{parsed.summary}</p>
+      {parsed.actionLine && (
+        <p className="text-sm font-semibold text-amber-900">What needs action: {parsed.actionLine}</p>
+      )}
+    </div>
+  );
+}
+
+function ParseEditor({
+  parsed,
+  onSave,
+}: {
+  parsed: DocumentParse;
+  onSave: (next: DocumentParse) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState(parsed);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const save = async (next: DocumentParse) => {
+    setSaving(true);
+    try {
+      await onSave(next);
+      setDraft(next);
+      setEditing(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="w-full rounded-xl bg-white dark:bg-[#101827] ring-1 ring-slate-200 dark:ring-slate-700 p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+            {draft.documentType}
+            {draft.documentDate ? ` · ${draft.documentDate}` : ""}
+          </p>
+          <p className="text-xs text-slate-500 mt-0.5">{draft.note}</p>
+        </div>
+        <span
+          className={`text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full ${
+            draft.confirmed
+              ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200"
+              : "bg-amber-50 text-amber-950 ring-1 ring-amber-200"
+          }`}
+        >
+          {draft.confirmed
+            ? "Confirmed by doctor"
+            : draft.source === "gemini"
+              ? "AI extracted · Gemini"
+              : "AI extracted"}
+        </span>
+      </div>
+      {draft.confidence === "low" && !draft.confirmed && (
+        <p className="text-sm font-semibold text-amber-900 dark:text-amber-100">
+          Low confidence. This reading is an aid, not a diagnosis. Confirm only what you can see on the film.
+        </p>
+      )}
+      <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-100">{draft.summary}</p>
+      {draft.actionLine && (
+        <div className="text-sm font-semibold text-amber-900 dark:text-amber-100">
+          What needs action
+          {editing ? (
+            <input
+              aria-label="What needs action"
+              value={draft.actionLine}
+              onChange={(event) => setDraft({ ...draft, actionLine: event.target.value })}
+              className="mt-1 w-full min-h-10 rounded-lg border border-slate-200 px-2 text-sm font-medium text-slate-900"
+            />
+          ) : (
+            <p>{draft.actionDone ? "Done · " : ""}{draft.actionLine}</p>
+          )}
+        </div>
+      )}
+      <ul className="space-y-1.5">
+        {draft.findings.map((finding, index) => (
+          <li
+            key={finding.id}
+            className={`text-sm rounded-lg px-2.5 py-1.5 ${
+              finding.abnormal
+                ? "bg-red-50 text-[#991B1B]"
+                : "bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100"
+            }`}
+          >
+            {editing && finding.kind === "lab" ? (
+              <span className="flex flex-wrap gap-2 items-center">
+                <span className="font-semibold">{finding.label}</span>
+                <input
+                  aria-label={`${finding.label} value`}
+                  value={finding.value}
+                  onChange={(event) => {
+                    const findings = draft.findings.map((item, i) =>
+                      i === index ? { ...item, value: event.target.value } : item
+                    );
+                    setDraft({ ...draft, findings });
+                  }}
+                  className="min-h-9 w-24 rounded border border-slate-200 px-2 text-slate-900"
+                />
+                <span>
+                  {finding.unit} {finding.referenceRange ? `ref ${finding.referenceRange}` : ""}
+                </span>
+              </span>
+            ) : (
+              <>
+                <span className="font-semibold">{finding.label}: </span>
+                {finding.value}
+                {finding.unit ? ` ${finding.unit}` : ""}
+                {finding.referenceRange ? ` · ref ${finding.referenceRange}` : ""}
+                {finding.cost ? ` · ${finding.cost}` : ""}
+                {finding.abnormal ? " · abnormal" : ""}
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setEditing((value) => !value)}
+          className="btn-tactile min-h-10 px-3 rounded-lg border border-slate-200 text-xs font-semibold"
+        >
+          {editing ? "Stop editing" : "Edit findings"}
+        </button>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() =>
+            save({
+              ...draft,
+              confirmed: true,
+              confirmedAt: new Date().toISOString(),
+            })
+          }
+          className="btn-tactile min-h-10 px-3 rounded-lg bg-[#0052CC] text-white text-xs font-semibold disabled:opacity-60"
+        >
+          {saving ? "Saving…" : "Confirm findings"}
+        </button>
+        {draft.actionLine && (
+          <button
+            type="button"
+            onClick={() =>
+              save({
+                ...draft,
+                actionDone: !draft.actionDone,
+                actionCompletedAt: draft.actionDone ? undefined : new Date().toISOString(),
+              })
+            }
+            className="btn-tactile min-h-10 px-3 rounded-lg bg-amber-50 text-amber-950 text-xs font-semibold"
+          >
+            {draft.actionDone ? "Reopen action" : "Mark action done"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function AttachmentPreviewModal({
   attachment,
   onClose,
+  onSaveParsed,
+  patientName,
 }: {
   attachment: PatientAttachment | null;
   onClose: () => void;
+  onSaveParsed?: (attachmentId: string, parsed: DocumentParse) => Promise<void>;
+  patientName?: string;
 }) {
   useEffect(() => {
     if (!attachment) return;
@@ -31,6 +202,7 @@ export function AttachmentPreviewModal({
   if (!attachment) return null;
 
   const isPdf = attachment.mimeType === "application/pdf";
+  const nameWarning = uploadNameWarning(attachment.parsed?.patientName, patientName || "");
 
   return (
     <div
@@ -88,6 +260,11 @@ export function AttachmentPreviewModal({
         </div>
 
         <div className="p-5 sm:p-6 overflow-auto okdoc-scroll bg-slate-50 dark:bg-[#090E17] flex-1 flex flex-col items-center justify-center gap-5">
+          {nameWarning && (
+            <p role="alert" className="w-full rounded-xl bg-red-50 text-red-950 text-sm font-semibold px-3 py-2">
+              {nameWarning}
+            </p>
+          )}
           {isPdf ? (
             <iframe
               src={attachment.dataUrl}
@@ -102,6 +279,24 @@ export function AttachmentPreviewModal({
               className="max-h-[60vh] w-auto rounded-xl ring-1 ring-black/10 dark:ring-white/10 shadow-card object-contain bg-white"
             />
           )}
+
+          {attachment.attribution && (
+            <p className="w-full text-xs text-slate-500 dark:text-slate-400">
+              Image credit: {attachment.attribution}. The Setu Imaging caption is an example overlay.
+            </p>
+          )}
+
+          {attachment.parsed && onSaveParsed && (
+            <ParseEditor
+              key={`${attachment.id}-${attachment.parsed.confirmed}-${attachment.parsed.actionDone}-${attachment.parsed.summary}`}
+              parsed={attachment.parsed}
+              onSave={(next) => onSaveParsed(attachment.id, next)}
+            />
+          )}
+          {attachment.parsed && !onSaveParsed && (
+            <ParseSummary parsed={attachment.parsed} />
+          )}
+
 
           {attachment.aiInsights && (
             <div className="w-full rounded-xl bg-[#F4F8FF] dark:bg-blue-950/35 ring-1 ring-[#0052CC]/25 p-4 space-y-1.5">
@@ -204,6 +399,10 @@ export function UploadAttachmentModal({
     "completed"
   );
   const [file, setFile] = useState<File | null>(null);
+  const [entryMode, setEntryMode] = useState<"file" | "values">("file");
+  const [labRows, setLabRows] = useState<LabValue[]>([
+    { name: "Haemoglobin", value: "", unit: "g/dL", abnormal: false },
+  ]);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -218,8 +417,78 @@ export function UploadAttachmentModal({
 
   if (!open) return null;
 
+  const submitLabValues = async () => {
+    const rows = labRows
+      .map((row) => ({
+        ...row,
+        name: row.name.trim(),
+        value: row.value.trim(),
+        unit: row.unit.trim(),
+      }))
+      .filter((row) => row.name && row.value);
+    if (rows.length === 0) {
+      setError("Enter at least one lab value.");
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+    try {
+      const resolvedTitle = title.trim() || `${TEST_CATEGORY_META[testCategory].short} values`;
+      const lines = rows
+        .map((row, index) => {
+          const y = 168 + index * 32;
+          const color = row.abnormal ? "#DC2626" : "#15803D";
+          const safe = (value: string) =>
+            value.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+          return `<text x="36" y="${y}" fill="#0F172A" font-family="Arial, sans-serif" font-size="14">${safe(row.name)}</text><text x="320" y="${y}" fill="${color}" font-family="Arial, sans-serif" font-size="14" font-weight="bold">${safe(row.value)} ${safe(row.unit)}</text>`;
+        })
+        .join("");
+      const height = 210 + rows.length * 32;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="${height}"><rect width="640" height="${height}" fill="#fff"/><rect width="640" height="56" fill="#0052CC"/><text x="28" y="34" fill="#fff" font-family="Arial, sans-serif" font-size="16" font-weight="bold">${resolvedTitle.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>${lines}</svg>`;
+      const dataUrl = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+      const attachment: PatientAttachment = {
+        id: `att-${Date.now()}`,
+        title: resolvedTitle,
+        kind: "lab_pdf",
+        fileName: `${resolvedTitle.replace(/\s+/g, "_")}.svg`,
+        mimeType: "image/svg+xml",
+        dataUrl,
+        uploadedAt: new Date().toISOString(),
+        testCategory,
+        testStatus,
+        uploadedBy,
+        summaryTag: rows
+          .map((row) => `${row.name} ${row.value} ${row.unit}`.trim())
+          .join(" · "),
+        highlights: rows.map(
+          (row) =>
+            `${row.name}: ${row.value} ${row.unit}${row.abnormal ? " (Abnormal)" : ""}`
+        ),
+        aiInsights: `Entered lab values. ${rows
+          .filter((row) => row.abnormal)
+          .map((row) => `${row.name} marked abnormal`)
+          .join("; ")}`.trim(),
+        documentKind:
+          testCategory === "imaging_xray" ? "imaging_note" : "lab_report",
+        labValues: rows,
+      };
+      await onUpload(attachment);
+      setTitle("");
+      setLabRows([{ name: "", value: "", unit: "", abnormal: false }]);
+      onClose();
+    } catch {
+      setError("Unable to save lab values. Try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (entryMode === "values") {
+      await submitLabValues();
+      return;
+    }
     if (!file) {
       setError("Select a lab PDF or wound photo to continue.");
       return;
@@ -253,6 +522,7 @@ export function UploadAttachmentModal({
       let highlights: string[] | undefined;
       let aiInsights: string | undefined;
       let finalCategory: TestCategory = testCategory;
+      let parsed: DocumentParse | undefined;
 
       if (uploadedBy !== "patient") {
         try {
@@ -277,16 +547,21 @@ export function UploadAttachmentModal({
               highlights = analysis.highlights;
             if (analysis.aiInsights) aiInsights = analysis.aiInsights;
             if (analysis.testCategory) finalCategory = analysis.testCategory;
+            if (analysis.parsed) parsed = analysis.parsed as DocumentParse;
           }
         } catch {
           // fallback cleanly without blocking attachment save
         }
       }
 
+      const classified = classifyParsedUpload(parsed);
+      const resolvedKind = classified.attachmentKind || kind;
+      if (classified.testCategory) finalCategory = classified.testCategory;
+
       const attachment: PatientAttachment = {
         id: `att-${Date.now()}`,
         title: resolvedTitle,
-        kind,
+        kind: resolvedKind,
         fileName: file.name,
         mimeType: resolvedMime,
         dataUrl,
@@ -297,6 +572,8 @@ export function UploadAttachmentModal({
         summaryTag,
         highlights,
         aiInsights,
+        documentKind: classified.documentKind || undefined,
+        parsed,
       };
 
       await onUpload(attachment);
@@ -342,6 +619,34 @@ export function UploadAttachmentModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 dark:bg-slate-900 p-1">
+            <button
+              type="button"
+              onClick={() => setEntryMode("file")}
+              className={`btn-tactile min-h-10 rounded-lg text-xs font-semibold ${
+                entryMode === "file"
+                  ? "bg-white dark:bg-slate-800 text-[#0052CC]"
+                  : "text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              Upload file
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEntryMode("values");
+                setKind("lab_pdf");
+              }}
+              className={`btn-tactile min-h-10 rounded-lg text-xs font-semibold ${
+                entryMode === "values"
+                  ? "bg-white dark:bg-slate-800 text-[#0052CC]"
+                  : "text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              Enter lab values
+            </button>
+          </div>
+
           <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 dark:bg-slate-900 p-1">
             <button
               type="button"
@@ -438,6 +743,85 @@ export function UploadAttachmentModal({
             />
           </div>
 
+          {entryMode === "values" ? (
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                Lab values
+              </p>
+              {labRows.map((row, index) => (
+                <div key={index} className="grid grid-cols-12 gap-1.5 items-center">
+                  <input
+                    aria-label={`Lab name ${index + 1}`}
+                    value={row.name}
+                    placeholder="Haemoglobin"
+                    onChange={(event) =>
+                      setLabRows((prev) =>
+                        prev.map((item, i) =>
+                          i === index ? { ...item, name: event.target.value } : item
+                        )
+                      )
+                    }
+                    className="col-span-4 min-h-11 rounded-lg border border-slate-200 dark:border-slate-700 px-2 text-sm"
+                  />
+                  <input
+                    aria-label={`Lab value ${index + 1}`}
+                    value={row.value}
+                    placeholder="13.2"
+                    onChange={(event) =>
+                      setLabRows((prev) =>
+                        prev.map((item, i) =>
+                          i === index ? { ...item, value: event.target.value } : item
+                        )
+                      )
+                    }
+                    className="col-span-3 min-h-11 rounded-lg border border-slate-200 dark:border-slate-700 px-2 text-sm"
+                  />
+                  <input
+                    aria-label={`Lab unit ${index + 1}`}
+                    value={row.unit}
+                    placeholder="g/dL"
+                    onChange={(event) =>
+                      setLabRows((prev) =>
+                        prev.map((item, i) =>
+                          i === index ? { ...item, unit: event.target.value } : item
+                        )
+                      )
+                    }
+                    className="col-span-3 min-h-11 rounded-lg border border-slate-200 dark:border-slate-700 px-2 text-sm"
+                  />
+                  <label className="col-span-2 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
+                    <input
+                      type="checkbox"
+                      aria-label={`Abnormal ${index + 1}`}
+                      checked={row.abnormal}
+                      onChange={(event) =>
+                        setLabRows((prev) =>
+                          prev.map((item, i) =>
+                            i === index
+                              ? { ...item, abnormal: event.target.checked }
+                              : item
+                          )
+                        )
+                      }
+                    />
+                    High
+                  </label>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() =>
+                  setLabRows((prev) => [
+                    ...prev,
+                    { name: "", value: "", unit: "", abnormal: false },
+                  ])
+                }
+                className="text-xs font-semibold text-[#0052CC]"
+              >
+                Add another value
+              </button>
+            </div>
+          ) : (
           <div>
             <span className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
               File (PDF max 3 MB, or photo)
@@ -463,6 +847,7 @@ export function UploadAttachmentModal({
               />
             </label>
           </div>
+          )}
 
           {error && (
             <p role="alert" className="text-sm text-[#DC2626] font-medium">
@@ -483,7 +868,11 @@ export function UploadAttachmentModal({
               disabled={submitting}
               className="btn-tactile min-h-12 px-5 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-sm font-semibold disabled:opacity-60"
             >
-              {submitting ? "Uploading…" : "Attach file"}
+              {submitting
+                ? "Saving…"
+                : entryMode === "values"
+                  ? "Save lab values"
+                  : "Attach file"}
             </button>
           </div>
         </form>

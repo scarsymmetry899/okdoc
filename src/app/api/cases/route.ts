@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   isDoctorAuthenticatedRequest,
+  sessionActor,
   unauthorizedDoctorResponse,
 } from "@/lib/auth";
 import { createNewCase, listCases, resetSeedStore } from "@/lib/store";
@@ -29,6 +30,12 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     if (body?.action === "reset_demo") {
+      if ((await sessionActor(req)) !== "doctor") {
+        return NextResponse.json(
+          { error: "Only the clinic doctor can reset the demo." },
+          { status: 403 }
+        );
+      }
       const cases = await resetSeedStore();
       return NextResponse.json({ cases });
     }

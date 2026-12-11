@@ -29,6 +29,8 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { blobTo16kHzWavBase64 } from "@/lib/audio-recorder";
+import { DOCUMENT_KIND_META } from "@/lib/clinical-sort";
+import { uploadNameWarning } from "@/lib/patient-name";
 import {
   copyTextSafely,
   formatTimestamp,
@@ -38,11 +40,13 @@ import {
   TEST_CATEGORY_META,
   VISIT_STATUS_META,
 } from "@/lib/format-utils";
-import { PatientAttachment, PatientCase, VisitNote } from "@/lib/types";
+import { DocumentParse, PatientAttachment, PatientCase, VisitNote } from "@/lib/types";
 import {
   AttachmentPreviewModal,
   UploadAttachmentModal,
 } from "./AttachmentModal";
+import { HoldToReplyButton } from "./HoldToReplyButton";
+import { PatientAtAGlance } from "./PatientAtAGlance";
 
 export function PatientWorkspace({
   patientCase,
@@ -57,6 +61,12 @@ export function PatientWorkspace({
   onBackMobile,
   dictationInputRef,
   wisprFlowConfigured = false,
+  onCommitVoiceReply,
+  onToggleActionItem,
+  onScheduleSurgery,
+  onSaveParsed,
+  onToggleParsedAction,
+  onChangeShareLink,
 }: {
   patientCase: PatientCase;
   dictationText: string;
@@ -70,10 +80,27 @@ export function PatientWorkspace({
   onBackMobile: () => void;
   dictationInputRef: React.RefObject<HTMLTextAreaElement | null>;
   wisprFlowConfigured?: boolean;
+  onCommitVoiceReply?: (payload: {
+    text: string;
+    audioDataUrl?: string;
+    durationSec: number;
+    engine: string;
+  }) => Promise<void>;
+  onToggleActionItem?: (actionItemId: string) => Promise<void>;
+  onScheduleSurgery?: (
+    surgery: { procedure: string; scheduledAt: string; theatre: string } | null
+  ) => Promise<void>;
+  onChangeShareLink?: (action: "revoke_share" | "reissue_share") => Promise<void>;
+  onSaveParsed?: (attachmentId: string, parsed: DocumentParse) => Promise<void>;
+  onToggleParsedAction?: (attachmentId: string) => Promise<void>;
 }) {
   const [previewAttachment, setPreviewAttachment] =
     useState<PatientAttachment | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [surgeryFormOpen, setSurgeryFormOpen] = useState(false);
+  const [surgeryProcedure, setSurgeryProcedure] = useState("Emergency procedure");
+  const [surgeryTheatre, setSurgeryTheatre] = useState("OT-1");
+  const [surgeryWhen, setSurgeryWhen] = useState("");
   const [linkCopied, setLinkCopied] = useState(false);
   const [showGuide, setShowGuide] = useState(true);
   const [isTypingActive, setIsTypingActive] = useState(false);
@@ -220,8 +247,19 @@ export function PatientWorkspace({
     }
   };
 
+  const submitSurgery = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!onScheduleSurgery || !surgeryWhen) return;
+    await onScheduleSurgery({
+      procedure: surgeryProcedure.trim(),
+      theatre: surgeryTheatre.trim() || "OT-1",
+      scheduledAt: new Date(surgeryWhen).toISOString(),
+    });
+    setSurgeryFormOpen(false);
+  };
+
   return (
-    <div className="flex-1 flex flex-col h-full min-w-0 bg-[#F1F5F9] dark:bg-[#090E17]">
+    <div className="flex-1 flex flex-col h-full min-h-0 min-w-0 bg-[#F1F5F9] dark:bg-[#090E17]">
       {/* Sticky Patient Header */}
       <header className="sticky top-0 z-20 bg-white/95 dark:bg-[#101827]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-4 sm:px-6 py-3">
         <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
@@ -244,6 +282,11 @@ export function PatientWorkspace({
                 <h2 className="text-base sm:text-lg font-semibold leading-tight text-slate-900 dark:text-slate-50 truncate">
                   {patientCase.name}
                 </h2>
+                {patientCase.demoExample && (
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-100 text-amber-950">
+                    Example
+                  </span>
+                )}
                 <span className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
                   {patientCase.age}Y / {patientCase.gender}
                 </span>
@@ -266,6 +309,18 @@ export function PatientWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSurgeryFormOpen(true)}
+              className={`btn-tactile min-h-11 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626] ${
+                patientCase.surgery
+                  ? "bg-[#DC2626] text-white"
+                  : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+              }`}
+            >
+              <ShieldAlert className="w-4 h-4" />
+              <span>{patientCase.surgery ? "Surgery booked" : "Flag for surgery"}</span>
+            </button>
             <button
               type="button"
               onClick={onStartConsultation}
@@ -291,6 +346,19 @@ export function PatientWorkspace({
                 </span>
               )}
             </button>
+            {onChangeShareLink && (
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeShareLink(
+                    patientCase.shareRevokedAt ? "reissue_share" : "revoke_share"
+                  )
+                }
+                className="btn-tactile min-h-11 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                {patientCase.shareRevokedAt ? "Issue a new link" : "Revoke patient link"}
+              </button>
+            )}
             <Link
               href={sharePath}
               target="_blank"
@@ -307,6 +375,10 @@ export function PatientWorkspace({
       {/* Scrollable Workspace Canvas */}
       <div className="flex-1 overflow-y-auto okdoc-scroll px-4 sm:px-6 pt-4 pb-12">
         <div className="max-w-5xl mx-auto space-y-5">
+          <PatientAtAGlance
+            patientCase={patientCase}
+            onToggleAction={onToggleParsedAction}
+          />
           {/* Guided Clinical Flow Bar (plain-English clarity, dismissible) */}
           {showGuide && (
             <div className="rounded-2xl bg-gradient-to-r from-[#EFF6FF] via-white to-[#EFF6FF] dark:from-blue-950/40 dark:via-[#101827] dark:to-blue-950/30 ring-1 ring-[#0052CC]/15 dark:ring-blue-500/20 px-4 py-2.5 flex items-center justify-between gap-3">
@@ -474,11 +546,43 @@ export function PatientWorkspace({
                 </section>
               )}
 
+              {(patientCase.actionItems?.length ?? 0) > 0 && (
+                <section aria-label="Ward tasks" className="tile-card rounded-2xl p-4 sm:p-5 space-y-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    Tasks for the ward team
+                  </h3>
+                  <ul className="space-y-2">
+                    {patientCase.actionItems!.map((item) => (
+                      <li key={item.id}>
+                        <label className="flex items-start gap-3 min-h-11 rounded-xl bg-[#F8FAFC] dark:bg-slate-900/70 ring-1 ring-slate-900/5 dark:ring-white/6 px-3 py-2.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            className="mt-1 h-4 w-4 accent-[#0052CC]"
+                            checked={item.done}
+                            aria-label={item.label}
+                            onChange={() => onToggleActionItem?.(item.id)}
+                          />
+                          <span
+                            className={`text-sm leading-snug ${
+                              item.done
+                                ? "line-through text-slate-400"
+                                : "text-slate-800 dark:text-slate-100"
+                            }`}
+                          >
+                            {item.label}
+                          </span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
               {/* Patient Messages & Voice Recordings */}
               {patientCase.messages.length > 0 && (
-                <section aria-label="Patient messages" className="tile-card rounded-2xl p-4 sm:p-5 space-y-3">
+                <section aria-label="Case voice notes" className="tile-card rounded-2xl p-4 sm:p-5 space-y-3">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                    From patient
+                    Voice notes on this case
                   </h3>
                   <div className="space-y-3">
                     {patientCase.messages.map((msg) => (
@@ -492,7 +596,9 @@ export function PatientWorkspace({
                               {getInitials(patientCase.name)}
                             </span>
                             <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                              {patientCase.name}
+                              {msg.sender === "doctor"
+                                ? patientCase.doctorName
+                                : patientCase.name}
                             </span>
                             {msg.audioDataUrl && (
                               <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 ring-1 ring-amber-200/80 dark:bg-amber-950/60 dark:text-amber-200 dark:ring-amber-800/70 tabular-nums">
@@ -567,7 +673,7 @@ export function PatientWorkspace({
                       onClick={() => setPreviewAttachment(att)}
                       className="group animate-tile-stagger tile-interactive w-full min-h-14 text-left rounded-xl bg-[#F8FAFC] dark:bg-slate-900/75 ring-1 ring-slate-900/6 dark:ring-white/6 p-3 flex items-center gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                     >
-                      {att.kind === "wound_photo" ? (
+                      {att.mimeType.startsWith("image/") ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={att.dataUrl}
@@ -593,6 +699,16 @@ export function PatientWorkspace({
                         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                           {att.summaryTag || att.fileName}
                         </p>
+                        {uploadNameWarning(att.parsed?.patientName, patientCase.name) && (
+                          <p className="text-[11px] text-[#DC2626] font-semibold">
+                            Name on this file does not match {patientCase.name}.
+                          </p>
+                        )}
+                        {att.parsed?.actionLine && !att.parsed.actionDone && (
+                          <p className="text-[11px] text-amber-800 dark:text-amber-200 line-clamp-2 font-semibold">
+                            Action: {att.parsed.actionLine}
+                          </p>
+                        )}
                         {att.aiInsights && (
                           <p className="text-[11px] text-[#0041A8] dark:text-blue-300 line-clamp-1 font-medium">
                             Insight: {att.aiInsights}
@@ -653,6 +769,11 @@ export function PatientWorkspace({
                             <Clock className="w-3 h-3" />
                             {statusMeta.label}
                           </span>
+                          {visit.documentKind && (
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                              {DOCUMENT_KIND_META[visit.documentKind].short}
+                            </span>
+                          )}
                           <span
                             suppressHydrationWarning
                             className="text-xs font-medium text-slate-400 dark:text-slate-400 tabular-nums"
@@ -661,6 +782,22 @@ export function PatientWorkspace({
                               ? `Sent ${formatTimestamp(visit.sentAt)}`
                               : `Updated ${formatTimestamp(visit.updatedAt)}`}
                           </span>
+                          {visit.structured.approvedAt && (
+                            <span
+                              suppressHydrationWarning
+                              className="text-xs font-medium text-emerald-800 dark:text-emerald-300"
+                            >
+                              Approved {formatTimestamp(visit.structured.approvedAt)}
+                              {visit.structured.approvedBy
+                                ? ` by ${visit.structured.approvedBy}`
+                                : ""}
+                            </span>
+                          )}
+                          {visit.structured.basicParserUsed && (
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-950">
+                              Basic parser used, AI unavailable, please review
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-2">
@@ -790,7 +927,7 @@ export function PatientWorkspace({
       </div>
 
       {/* Bottom-Pinned Frosted Wispr Flow Command Dock */}
-      <div className="sticky bottom-0 z-20 bg-gradient-to-t from-[#F1F5F9] via-[#F1F5F9]/95 to-transparent dark:from-[#090E17] dark:via-[#090E17]/95 px-4 sm:px-6 pb-3.5 pt-2">
+      <div className="shrink-0 z-20 bg-gradient-to-t from-[#F1F5F9] via-[#F1F5F9]/95 to-transparent dark:from-[#090E17] dark:via-[#090E17]/95 px-4 sm:px-6 pb-3.5 pt-2">
         <div className="max-w-5xl mx-auto dock-surface rounded-2xl bg-white/92 dark:bg-[#101827]/92 backdrop-blur-xl p-3 sm:p-3.5 space-y-2 transition-[box-shadow] duration-150 focus-within:ring-2 focus-within:ring-[#0052CC]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -873,6 +1010,14 @@ export function PatientWorkspace({
               : "Dictate via mic, Wispr Flow, or type naturally (diagnosis, medicines, follow-up, care instructions, next consult window)"}
           </label>
 
+          {onCommitVoiceReply && (
+            <HoldToReplyButton
+              patientName={patientCase.name}
+              disabled={isOrganizing}
+              onCommitted={onCommitVoiceReply}
+            />
+          )}
+
           <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2.5">
             <div className="relative flex-1">
               <textarea
@@ -934,7 +1079,20 @@ export function PatientWorkspace({
 
       <AttachmentPreviewModal
         attachment={previewAttachment}
+        patientName={patientCase.name}
         onClose={() => setPreviewAttachment(null)}
+        onSaveParsed={
+          onSaveParsed
+            ? async (attachmentId, parsed) => {
+                await onSaveParsed(attachmentId, parsed);
+                setPreviewAttachment((current) =>
+                  current && current.id === attachmentId
+                    ? { ...current, parsed }
+                    : current
+                );
+              }
+            : undefined
+        }
       />
       <UploadAttachmentModal
         open={uploadOpen}
@@ -943,6 +1101,86 @@ export function PatientWorkspace({
         patientName={patientCase.name}
         shareToken={patientCase.shareToken}
       />
+
+      {surgeryFormOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Flag for surgery"
+          onClick={() => setSurgeryFormOpen(false)}
+        >
+          <form
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={submitSurgery}
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#101827] p-5 space-y-3 shadow-float"
+          >
+            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50">
+              Flag {patientCase.name} for surgery
+            </h3>
+            <p className="text-xs text-slate-500">
+              The case turns red in the inbox, the board, and every consultation until you clear it.
+            </p>
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300" htmlFor="surgery-procedure">
+              Procedure
+            </label>
+            <input
+              id="surgery-procedure"
+              value={surgeryProcedure}
+              onChange={(event) => setSurgeryProcedure(event.target.value)}
+              required
+              className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-sm"
+            />
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300" htmlFor="surgery-theatre">
+              Theatre
+            </label>
+            <input
+              id="surgery-theatre"
+              value={surgeryTheatre}
+              onChange={(event) => setSurgeryTheatre(event.target.value)}
+              className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-sm"
+            />
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300" htmlFor="surgery-when">
+              Scheduled time
+            </label>
+            <input
+              id="surgery-when"
+              type="datetime-local"
+              value={surgeryWhen}
+              onChange={(event) => setSurgeryWhen(event.target.value)}
+              required
+              className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-sm"
+            />
+            <div className="flex justify-end gap-2 pt-1">
+              {patientCase.surgery && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await onScheduleSurgery?.(null);
+                    setSurgeryFormOpen(false);
+                  }}
+                  className="btn-tactile min-h-11 px-3 rounded-xl text-sm font-semibold text-[#DC2626]"
+                >
+                  Clear flag
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSurgeryFormOpen(false)}
+                className="btn-tactile min-h-11 px-3 rounded-xl border border-slate-200 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn-tactile min-h-11 px-4 rounded-xl bg-[#DC2626] text-white text-sm font-semibold"
+              >
+                Show in red
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
