@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { getDoctorPasscode } from "../src/lib/clinic-passcode";
 import { parseDocumentText } from "../src/lib/document-parser";
 
-const PASSCODE = process.env.OKDOC_DOCTOR_PASSCODE || "okdoc2026";
+const PASSCODE = getDoctorPasscode() || "";
 const ARTIFACTS = "/opt/cursor/artifacts";
 
 test("document text parser reads lab, film, and bill lines", () => {
@@ -84,6 +85,19 @@ test("example documents open, parse, and can be confirmed", async ({ page }) => 
   await expect(wrist.getByText("AI extracted").first()).toBeVisible();
   await wrist.getByRole("img").scrollIntoViewIfNeeded();
   await wrist.screenshot({ path: `${ARTIFACTS}/viewer-xray-wrist.png` });
+  await wrist.getByRole("button", { name: "Close preview" }).click();
+
+  await page.getByRole("button", { name: /Add PDF \/ photo/i }).click();
+  const upload = page.getByRole("dialog", { name: /Add report or photo/i });
+  await upload.locator("input[type=file]").setInputFiles("sample-records/fatima-chest-pa.png");
+  await upload.getByRole("button", { name: "Attach file" }).click();
+  await expect(upload).toBeHidden({ timeout: 20_000 });
+  const uploadedCard = page.getByRole("button", { name: /fatima-chest-pa/i });
+  await expect(uploadedCard.getByText("Imaging")).toBeVisible();
+  await page.getByRole("button", { name: "Clinical board" }).click();
+  const imaging = page.getByLabel("Clinical board").getByRole("region", { name: "Imaging notes" });
+  await expect(imaging.getByText("fatima-chest-pa")).toBeVisible();
+  await imaging.screenshot({ path: `${ARTIFACTS}/board-real-xray-category.png` });
 
   const silent = await page.request.post("/api/analyze-report", {
     data: {
@@ -96,6 +110,11 @@ test("example documents open, parse, and can be confirmed", async ({ page }) => 
   });
   expect(silent.ok()).toBeTruthy();
   const silentJson = await silent.json();
-  expect(silentJson.parsed.note).toMatch(/GEMINI_API_KEY/);
-  expect(silentJson.parsed.findings).toEqual([]);
+  expect(silentJson.parsed.confirmed).toBe(false);
+  if (process.env.GEMINI_API_KEY) {
+    expect(silentJson.parsed.note || "").not.toMatch(/GEMINI_API_KEY is not set/);
+  } else {
+    expect(silentJson.parsed.note).toMatch(/GEMINI_API_KEY/);
+    expect(silentJson.parsed.findings).toEqual([]);
+  }
 });

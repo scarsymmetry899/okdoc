@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { classifyParsedUpload } from "@/lib/clinical-sort";
 import { DocumentParse, LabValue, PatientAttachment, TestCategory } from "@/lib/types";
 import { formatTimestamp, TEST_CATEGORY_META } from "@/lib/format-utils";
 
@@ -73,6 +74,11 @@ function ParseEditor({
               : "AI extracted"}
         </span>
       </div>
+      {draft.confidence === "low" && !draft.confirmed && (
+        <p className="text-sm font-semibold text-amber-900 dark:text-amber-100">
+          Low confidence. This reading is an aid, not a diagnosis. Confirm only what you can see on the film.
+        </p>
+      )}
       <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-100">{draft.summary}</p>
       {draft.actionLine && (
         <div className="text-sm font-semibold text-amber-900 dark:text-amber-100">
@@ -539,10 +545,14 @@ export function UploadAttachmentModal({
         }
       }
 
+      const classified = classifyParsedUpload(parsed);
+      const resolvedKind = classified.attachmentKind || kind;
+      if (classified.testCategory) finalCategory = classified.testCategory;
+
       const attachment: PatientAttachment = {
         id: `att-${Date.now()}`,
         title: resolvedTitle,
-        kind,
+        kind: resolvedKind,
         fileName: file.name,
         mimeType: resolvedMime,
         dataUrl,
@@ -553,6 +563,7 @@ export function UploadAttachmentModal({
         summaryTag,
         highlights,
         aiInsights,
+        documentKind: classified.documentKind || undefined,
         parsed,
       };
 

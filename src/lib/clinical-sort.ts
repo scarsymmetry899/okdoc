@@ -1,6 +1,7 @@
 import {
   CaseActionItem,
   ClinicalDocumentKind,
+  DocumentParse,
   PatientAttachment,
   PatientCase,
   StructuredClinicalNote,
@@ -45,9 +46,110 @@ export function classifyClinicalDocument(text: string): ClinicalDocumentKind {
   return "opd_note";
 }
 
+/** Board section and badge for an upload, taken from the parsed document type. */
+export function classifyParsedUpload(parsed?: DocumentParse | null): {
+  documentKind: ClinicalDocumentKind | null;
+  testCategory: TestCategory | null;
+  attachmentKind: "lab_pdf" | "wound_photo" | "prescription" | null;
+} {
+  const empty = {
+    documentKind: null,
+    testCategory: null,
+    attachmentKind: null,
+  } as const;
+  if (!parsed) return empty;
+  const text = `${parsed.documentType || ""} ${parsed.summary || ""}`.toLowerCase();
+  if (!text.trim() && parsed.findings.length === 0) return empty;
+  if (/pharmacy|chemist|invoice|\bgst\b/.test(text)) {
+    return {
+      documentKind: "pharmacy_bill",
+      testCategory: "pharmacy_bill",
+      attachmentKind: "lab_pdf",
+    };
+  }
+  if (/prescription|\brx\b/.test(text)) {
+    return {
+      documentKind: "prescription",
+      testCategory: "prescription",
+      attachmentKind: "prescription",
+    };
+  }
+  if (/discharge/.test(text)) {
+    return {
+      documentKind: "discharge_summary",
+      testCategory: "other",
+      attachmentKind: "lab_pdf",
+    };
+  }
+  if (/ultrasound|\busg\b/.test(text)) {
+    return {
+      documentKind: "imaging_note",
+      testCategory: "ultrasound",
+      attachmentKind: "lab_pdf",
+    };
+  }
+  if (/x-?ray|radiograph|chest|\bct\b|\bmri\b|imaging/.test(text)) {
+    return {
+      documentKind: "imaging_note",
+      testCategory: "imaging_xray",
+      attachmentKind: "lab_pdf",
+    };
+  }
+  if (/wound photo|clinical photo|\bwound\b/.test(text)) {
+    return {
+      documentKind: null,
+      testCategory: "wound_photo",
+      attachmentKind: "wound_photo",
+    };
+  }
+  if (/hba1c|glucose|glyc/.test(text)) {
+    return {
+      documentKind: "lab_report",
+      testCategory: "diabetes_hba1c",
+      attachmentKind: "lab_pdf",
+    };
+  }
+  if (/\btsh\b|thyroid/.test(text)) {
+    return {
+      documentKind: "lab_report",
+      testCategory: "thyroid",
+      attachmentKind: "lab_pdf",
+    };
+  }
+  if (/lipid|\bldl\b|cholesterol/.test(text)) {
+    return {
+      documentKind: "lab_report",
+      testCategory: "lipid_cardiac",
+      attachmentKind: "lab_pdf",
+    };
+  }
+  if (/creatinine|sgpt|bilirubin|liver|kidney|\blft\b|\bkft\b/.test(text)) {
+    return {
+      documentKind: "lab_report",
+      testCategory: "liver_kidney",
+      attachmentKind: "lab_pdf",
+    };
+  }
+  if (
+    /cbc|platelet|hemoglobin|haemoglobin|\bwbc\b|blood|lab report|pathology/.test(text) ||
+    parsed.findings.some((item) => item.kind === "lab")
+  ) {
+    return {
+      documentKind: "lab_report",
+      testCategory: /cbc|platelet|hemoglobin|haemoglobin|\bwbc\b|blood/.test(text)
+        ? "blood_cbc"
+        : "other",
+      attachmentKind: "lab_pdf",
+    };
+  }
+  return empty;
+}
+
 export function attachmentDocumentKind(
   att: PatientAttachment
 ): ClinicalDocumentKind | null {
+  const fromParse = classifyParsedUpload(att.parsed);
+  if (fromParse.documentKind) return fromParse.documentKind;
   if (att.documentKind) return att.documentKind;
   if (att.kind === "wound_photo" || att.testCategory === "wound_photo") {
     return null;

@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   isDoctorAuthenticatedRequest,
+  sessionDoctorId,
   unauthorizedDoctorResponse,
 } from "@/lib/auth";
+import { freshShareExpiry, newShareToken } from "@/lib/share-link";
 import { deleteCaseById, getCaseById, saveCase } from "@/lib/store";
 import {
   ConsultationSessionRecord,
@@ -58,6 +60,10 @@ function sanitizeDocumentParse(
     confirmed,
     confirmedAt: confirmed ? input.confirmedAt || now : undefined,
     note: previous.note,
+    confidence:
+      input.confidence === "low" || input.confidence === "high"
+        ? input.confidence
+        : previous.confidence,
   };
 }
 
@@ -97,12 +103,26 @@ export async function PATCH(
     if (body.action === "upsert_visit" && body.visit) {
       const incoming = body.visit as VisitNote;
       const isDraft = incoming.status === "draft";
+      const prior = updated.visits.find((visit) => visit.id === incoming.id);
+      const approving = !isDraft && Boolean(incoming.structured?.doctorApproved);
+      const keepStamp =
+        approving && prior?.structured.doctorApproved && prior.structured.approvedAt;
       const visitToSave: VisitNote = {
         ...incoming,
         updatedAt: now,
         structured: {
           ...incoming.structured,
-          doctorApproved: isDraft ? false : Boolean(incoming.structured?.doctorApproved),
+          doctorApproved: approving,
+          approvedBy: approving
+            ? keepStamp
+              ? prior?.structured.approvedBy
+              : (await sessionDoctorId(req)) || prior?.structured.approvedBy
+            : undefined,
+          approvedAt: approving
+            ? keepStamp
+              ? prior?.structured.approvedAt
+              : now
+            : undefined,
         },
       };
 
@@ -271,6 +291,22 @@ export async function PATCH(
           return { ...att, parsed: sanitizeDocumentParse(body.parsed, att.parsed, now) };
         }),
         lastActivityAt: now,
+      };
+    } else if (body.action === "revoke_share") {
+      updated = {
+        ...updated,
+        shareRevokedAt: now,
+        lastActivityAt: now,
+        lastPreview: "Patient link revoked",
+      };
+    } else if (body.action === "reissue_share") {
+      updated = {
+        ...updated,
+        shareToken: newShareToken(updated.name),
+        shareExpiresAt: freshShareExpiry(),
+        shareRevokedAt: undefined,
+        lastActivityAt: now,
+        lastPreview: "New patient link issued",
       };
     } else if (body.action === "toggle_action" && body.actionItemId) {
       const actionItemId = String(body.actionItemId);

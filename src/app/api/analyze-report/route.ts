@@ -11,6 +11,7 @@ import {
   summaryTagFromParse,
 } from "@/lib/document-parser";
 import { analyzeReportContent } from "@/lib/report-analyzer";
+import { shareLinkBlockReason } from "@/lib/share-link";
 import { getCaseByShareToken, isDemoSeedCaseId } from "@/lib/store";
 import { TestCategory } from "@/lib/types";
 
@@ -47,6 +48,12 @@ export async function POST(req: NextRequest) {
 
     if (!isDoctor && !matchedCase) {
       return unauthorizedDoctorResponse();
+    }
+    if (!isDoctor && matchedCase && shareLinkBlockReason(matchedCase)) {
+      return NextResponse.json(
+        { error: "This care link is no longer active." },
+        { status: 410 }
+      );
     }
 
     let allowGemini = true;

@@ -1,3 +1,4 @@
+import { freshShareExpiry } from "./share-link";
 import { createDemoBoardCases } from "./demo-board-seed";
 import { applySampleDocuments } from "./sample-documents";
 import {
@@ -763,5 +764,10 @@ export function createSeedCases(): PatientCase[] {
       ],
     },
   ];
-  return applySampleDocuments([...seeded, ...createDemoBoardCases()]);
+  const expiry = freshShareExpiry();
+  return applySampleDocuments([...seeded, ...createDemoBoardCases()]).map((item) => ({
+    ...item,
+    shareExpiresAt: expiry,
+    shareRevokedAt: undefined,
+  }));
 }

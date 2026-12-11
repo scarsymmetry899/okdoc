@@ -65,6 +65,7 @@ export function PatientWorkspace({
   onScheduleSurgery,
   onSaveParsed,
   onToggleParsedAction,
+  onChangeShareLink,
 }: {
   patientCase: PatientCase;
   dictationText: string;
@@ -88,6 +89,7 @@ export function PatientWorkspace({
   onScheduleSurgery?: (
     surgery: { procedure: string; scheduledAt: string; theatre: string } | null
   ) => Promise<void>;
+  onChangeShareLink?: (action: "revoke_share" | "reissue_share") => Promise<void>;
   onSaveParsed?: (attachmentId: string, parsed: DocumentParse) => Promise<void>;
   onToggleParsedAction?: (attachmentId: string) => Promise<void>;
 }) {
@@ -343,6 +345,19 @@ export function PatientWorkspace({
                 </span>
               )}
             </button>
+            {onChangeShareLink && (
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeShareLink(
+                    patientCase.shareRevokedAt ? "reissue_share" : "revoke_share"
+                  )
+                }
+                className="btn-tactile min-h-11 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                {patientCase.shareRevokedAt ? "Issue a new link" : "Revoke patient link"}
+              </button>
+            )}
             <Link
               href={sharePath}
               target="_blank"
@@ -761,6 +776,22 @@ export function PatientWorkspace({
                               ? `Sent ${formatTimestamp(visit.sentAt)}`
                               : `Updated ${formatTimestamp(visit.updatedAt)}`}
                           </span>
+                          {visit.structured.approvedAt && (
+                            <span
+                              suppressHydrationWarning
+                              className="text-xs font-medium text-emerald-800 dark:text-emerald-300"
+                            >
+                              Approved {formatTimestamp(visit.structured.approvedAt)}
+                              {visit.structured.approvedBy
+                                ? ` by ${visit.structured.approvedBy}`
+                                : ""}
+                            </span>
+                          )}
+                          {visit.structured.basicParserUsed && (
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-950">
+                              Basic parser used, AI unavailable, please review
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-2">

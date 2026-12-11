@@ -1,5 +1,9 @@
 import { GoogleGenAI } from "@google/genai";
-import { parseDurationDays } from "./format-utils";
+import {
+  clinicTodayLabel,
+  parseDurationDays,
+  resolveSpokenFollowUp,
+} from "./format-utils";
 import {
   FoodRelation,
   Language,
@@ -116,7 +120,7 @@ const CLINICAL_NOTE_JSON_SCHEMA = {
     followUpDate: {
       type: "string",
       description:
-        "Follow-up date AND clock time if mentioned e.g. 'Thu, 3 Dec 2026 · 11:00 AM'",
+        "Next upcoming follow-up in Asia/Kolkata, with the clock time. Example shape: 'Thu, 17 Dec 2026 · 6:00 PM'. Never a date that has already passed.",
     },
     consultTimings: { type: "string" },
     nextSteps: { type: "array", items: { type: "string" } },
@@ -231,15 +235,42 @@ const RELATION_LABELS: Record<Language, Record<FoodRelation, string>> = {
   },
 };
 
+function localizePatientPhrases(text: string, lang: Language): string {
+  if (!text || lang === "en") return text;
+  if (lang === "hi") {
+    return text
+      .replace(/\(thin layer\)/gi, "हल्की परत")
+      .replace(/\bthin topical layer\b/gi, "हल्की परत")
+      .replace(/\btopical thin layer\b/gi, "हल्की परत")
+      .replace(/\bthin layer\b/gi, "हल्की परत")
+      .replace(/\btake after meals\b/gi, "खाने के बाद लें")
+      .replace(/\bafter meals\b/gi, "खाने के बाद")
+      .replace(/\bapply twice daily on the wound\b/gi, "घाव पर दिन में दो बार लगाएं")
+      .replace(/\bfollow-up:\s*/gi, "अगली जांच: ")
+      .replace(/\b(\d{1,2}(?::\d{2})?)\s*a\.?m\.?\b/gi, "सुबह $1")
+      .replace(/\b(\d{1,2}(?::\d{2})?)\s*p\.?m\.?\b/gi, "शाम $1");
+  }
+  return text
+    .replace(/\(thin layer\)/gi, "పల్చని పొర")
+    .replace(/\bthin topical layer\b/gi, "పల్చని పొర")
+    .replace(/\btopical thin layer\b/gi, "పల్చని పొర")
+    .replace(/\bthin layer\b/gi, "పల్చని పొర")
+    .replace(/\btake after meals\b/gi, "భోజనం తర్వాత తీసుకోండి")
+    .replace(/\bafter meals\b/gi, "భోజనం తర్వాత")
+    .replace(/\bapply twice daily on the wound\b/gi, "గాయంపై రోజుకు రెండుసార్లు రాయండి")
+    .replace(/\bfollow-up:\s*/gi, "తదుపరి సందర్శన: ")
+    .replace(/\b(\d{1,2}(?::\d{2})?)\s*a\.?m\.?\b/gi, "ఉదయం $1")
+    .replace(/\b(\d{1,2}(?::\d{2})?)\s*p\.?m\.?\b/gi, "సాయంత్రం $1");
+}
+
 export function sanitizeIndicScript(text: string, lang: Language): string {
   if (!text) return text;
+  const localized = localizePatientPhrases(text, lang);
   if (lang === "hi") {
-    // Strip stray Bengali (\u0980-\u09FF) or Telugu (\u0C00-\u0C7F) characters
-    return text.replace(/[\u0980-\u09FF\u0C00-\u0C7F]+/g, "").replace(/\s{2,}/g, " ").trim();
+    return localized.replace(/[\u0980-\u09FF\u0C00-\u0C7F]+/g, "").replace(/\s{2,}/g, " ").trim();
   }
   if (lang === "te") {
-    // Strip stray Bengali (\u0980-\u09FF) or Devanagari (\u0900-\u097F) characters
-    return text.replace(/[\u0980-\u09FF\u0900-\u097F]+/g, "").replace(/\s{2,}/g, " ").trim();
+    return localized.replace(/[\u0980-\u09FF\u0900-\u097F]+/g, "").replace(/\s{2,}/g, " ").trim();
   }
   return text;
 }
@@ -447,7 +478,10 @@ function buildMedicineGuide(
       relationText: RELATION_LABELS[lang][med.timing.relation],
       durationText: localizeDurationText(med.duration, lang),
       durationDays: parseDurationDays(med.duration),
-      instructions: sanitizeIndicScript(med.instructions || "", lang),
+      instructions: sanitizeIndicScript(
+        localizePatientPhrases(med.instructions || "", lang),
+        lang
+      ),
       reminderTimes: med.reminderTimes,
     };
   });
@@ -676,6 +710,62 @@ function applyAllergySafetyAudit(
   };
 }
 
+export class GeminiStructureError extends Error {
+  readonly kind: "rate_limit" | "error";
+
+  constructor(kind: "rate_limit" | "error") {
+    super(
+      kind === "rate_limit"
+        ? "Gemini is rate-limited. Your dictation is still in the box. Wait a moment and press Structure again."
+        : "Gemini could not structure this note. Your dictation is still in the box. Press Structure again."
+    );
+    this.name = "GeminiStructureError";
+    this.kind = kind;
+  }
+}
+
+function medicineToken(name: string): string {
+  const skip = new Set(["tablet", "ointment", "capsule", "cream", "syrup", "drop"]);
+  return (
+    (name.toLowerCase().match(/[a-z]{4,}/g) || []).find((word) => !skip.has(word)) || ""
+  );
+}
+
+function medicineMentioned(raw: string, name: string): boolean {
+  const token = medicineToken(name);
+  if (!token) return true;
+  return raw.toLowerCase().includes(token);
+}
+
+function durationSpokenNear(raw: string, name: string): string {
+  const token = medicineToken(name);
+  const lower = raw.toLowerCase();
+  const index = token ? lower.indexOf(token) : -1;
+  if (index < 0) return "";
+  const window = raw.slice(Math.max(0, index - 40), index + 160);
+  return window.match(/(\d+\s*(?:days?|din|weeks?|months?))/i)?.[1] || "";
+}
+
+export function patientNameWarning(raw: string, openName: string): string | undefined {
+  const match = raw.match(
+    /\b(?:patient|mr|mrs|ms|shri|smt)\.?\s+([A-Za-z][A-Za-z]+(?:\s+[A-Za-z][A-Za-z]+){0,2})/i
+  );
+  if (!match) return undefined;
+  const said = match[1].toLowerCase();
+  const parts = openName.toLowerCase().split(/\s+/).filter((part) => part.length > 2);
+  if (parts.some((part) => said.includes(part))) return undefined;
+  return `This dictation names ${match[1]}, but the open case is ${openName}. Check the patient before you save or send.`;
+}
+
+function withPatientWarning(
+  note: StructuredClinicalNote,
+  raw: string,
+  openName: string
+): StructuredClinicalNote {
+  const warning = patientNameWarning(raw, openName);
+  return warning ? { ...note, patientNameWarning: warning } : note;
+}
+
 function preserveFollowUpTime(
   extractedFollowUp: string,
   rawDictation: string
@@ -839,7 +929,11 @@ COMPLETE TRANSLATION & SCRIPT PURITY:
   - 'en': plain English
   - 'hi': pure Devanagari Hindi (only Latin medicine brand names & digits allowed; ZERO English filler words like "Review in" or "OPD" and ZERO Bengali/Telugu chars)
   - 'te': pure Telugu script (only Latin medicine brand names & digits allowed; ZERO English filler words and ZERO Bengali/Devanagari chars)
-Default consultTimings if not overridden: "${patient.availableTimings}".`;
+Default consultTimings if not overridden: "${patient.availableTimings}".
+TODAY is ${clinicTodayLabel()} in Asia/Kolkata.
+- A weekday without a calendar date means the next upcoming weekday. Never write a follow-up date that has already passed.
+- Do not copy a medicine, dose, or duration from an earlier visit. Include a medicine only if this dictation names it. If the doctor does not say how long, leave duration as an empty string. Do not invent 5 days or 7 days.
+- If the dictation names a different person than ${patient.name}, still write the note for ${patient.name}.`;
 
       const promptText = `Patient: ${patient.name}, ${patient.age}Y/${patient.gender}, Preferred language: ${patient.preferredLanguage}
 Clinic timings: ${patient.availableTimings}
@@ -930,23 +1024,26 @@ ${rawDictation.trim()}
       }
 
       const parsed = JSON.parse(rawText) as RawGeminiPayload;
-      const rawMeds: MedicineItem[] = (parsed.medicines || []).map(
-        (m, idx) => ({
-          id: `med-${Date.now()}-${idx}`,
-          name: m.name,
-          dose: m.dose,
-          frequencyCode: m.frequencyCode || "1-0-1",
-          timing: {
-            morning: Boolean(m.morning),
-            afternoon: Boolean(m.afternoon),
-            night: Boolean(m.night),
-            relation: m.relation || "after_food",
-          },
-          duration: m.duration || "5 days",
-          instructions: m.instructions || "",
-          lowConfidence: Boolean(m.lowConfidence),
-        })
-      );
+      const rawMeds: MedicineItem[] = (parsed.medicines || [])
+        .filter((m) => medicineMentioned(rawDictation, m.name || ""))
+        .map((m, idx) => {
+          const spokenDuration = durationSpokenNear(rawDictation, m.name || "");
+          return {
+            id: `med-${Date.now()}-${idx}`,
+            name: m.name,
+            dose: m.dose,
+            frequencyCode: m.frequencyCode || "1-0-1",
+            timing: {
+              morning: Boolean(m.morning),
+              afternoon: Boolean(m.afternoon),
+              night: Boolean(m.night),
+              relation: m.relation || "after_food",
+            },
+            duration: spokenDuration,
+            instructions: m.instructions || "",
+            lowConfidence: Boolean(m.lowConfidence) || !spokenDuration,
+          };
+        });
 
       const safetyAudit = applyAllergySafetyAudit(
         allergiesText,
@@ -956,8 +1053,11 @@ ${rawDictation.trim()}
       );
       const medicines = safetyAudit.medicines;
 
-      const resolvedFollowUp = preserveFollowUpTime(
-        parsed.followUpDate || patient.nextFollowUp || "Review in 5–7 days",
+      const resolvedFollowUp = resolveSpokenFollowUp(
+        preserveFollowUpTime(
+          parsed.followUpDate || patient.nextFollowUp || "Review in 5–7 days",
+          rawDictation
+        ),
         rawDictation
       );
       const resolvedTimings = parsed.consultTimings || patient.availableTimings;
@@ -1036,18 +1136,38 @@ ${rawDictation.trim()}
         rawDictation
       );
 
-      return { structured, engine: "gemini" };
+      return {
+        structured: withPatientWarning(structured, rawDictation, patient.name),
+        engine: "gemini",
+      };
     } catch (err) {
-      console.error("Gemini structuring error, falling back to demo parser:", err);
+      console.error("Gemini structuring failed; using the basic parser:", err);
+      const fallback = withPatientWarning(
+        mergeAdditiveDraft(
+          parseDemoDictation(rawDictation, patient),
+          existingDraftVisit,
+          rawDictation
+        ),
+        rawDictation,
+        patient.name
+      );
+      return {
+        structured: { ...fallback, basicParserUsed: true },
+        engine: "demo",
+      };
     }
   }
 
   // Deterministic clinical demo fallback when GEMINI_API_KEY is not set
   return {
-    structured: mergeAdditiveDraft(
-      parseDemoDictation(rawDictation, patient),
-      existingDraftVisit,
-      rawDictation
+    structured: withPatientWarning(
+      mergeAdditiveDraft(
+        parseDemoDictation(rawDictation, patient),
+        existingDraftVisit,
+        rawDictation
+      ),
+      rawDictation,
+      patient.name
     ),
     engine: "demo",
   };
@@ -1273,7 +1393,7 @@ function parseDemoDictation(
           night: freq.night,
           relation: /before|empty/i.test(windowText) ? "before_food" : "after_food",
         },
-        duration: durMatch ? durMatch[1] : "5 days",
+        duration: durMatch ? durMatch[1] : "",
         instructions: "Follow prescribed timing",
         lowConfidence: !durMatch,
       });
@@ -1339,7 +1459,7 @@ function parseDemoDictation(
       "Increasing swelling, pus discharge, or foul odor from the foot",
       "Fever or spreading redness up the leg"
     );
-    followUpDate = "Thu, 3 Dec 2026 · 6:00 PM – 7:30 PM (Tele-consult)";
+    followUpDate = "Review in 7 days";
   } else if (lower.includes("tsh") || lower.includes("thyroid") || lower.includes("cough")) {
     chiefComplaint = "10-day dry cough; TSH elevated at 7.8 µIU/mL, CBC normal";
     diagnosis = "Mild Hypothyroidism + Post-viral Dry Cough";
@@ -1407,7 +1527,10 @@ function parseDemoDictation(
     redFlags.push("High fever, breathing difficulty, or worsening symptoms");
   }
 
-  const resolvedFollowUp = preserveFollowUpTime(followUpDate, raw);
+  const resolvedFollowUp = resolveSpokenFollowUp(
+    preserveFollowUpTime(followUpDate, raw),
+    raw
+  );
   const completedTests = patient.attachments
     .filter((a) => a.testStatus === "completed")
     .map((a) => a.title);

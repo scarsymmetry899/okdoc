@@ -7,7 +7,7 @@ import {
   SESSION_COOKIE_NAME,
   signDoctorSession,
 } from "@/lib/auth";
-import { clinicPasscodeAccepted, getJudgePasscode } from "@/lib/clinic-passcode";
+import { clinicPasscodeRole, getJudgePasscode } from "@/lib/clinic-passcode";
 import {
   checkSharedLoginRateLimit,
   clearSharedLoginRateLimit,
@@ -63,10 +63,10 @@ export async function POST(req: NextRequest) {
     const passcode = typeof body?.passcode === "string" ? body.passcode.trim() : "";
     const judgePasscode = getJudgePasscode();
 
-    if (
-      !passcode ||
-      !clinicPasscodeAccepted(passcode, doctorPasscode, judgePasscode)
-    ) {
+    const actor = passcode
+      ? clinicPasscodeRole(passcode, doctorPasscode, judgePasscode)
+      : null;
+    if (!actor) {
       const failResult = await loginAttemptBudget(rateKey, true);
       if (!failResult.allowed) {
         return tooManyAttempts(failResult);
@@ -81,7 +81,7 @@ export async function POST(req: NextRequest) {
       clearRateLimit(rateKey),
       clearSharedLoginRateLimit(rateKey),
     ]);
-    const token = signDoctorSession(doctorId);
+    const token = signDoctorSession(doctorId, actor);
     const res = NextResponse.json({
       ok: true,
       doctorId,

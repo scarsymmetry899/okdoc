@@ -8,7 +8,7 @@ import {
   classifyClinicalDocument,
   mergeActionItems,
 } from "@/lib/clinical-sort";
-import { structureClinicalDictation } from "@/lib/gemini";
+import { GeminiStructureError, structureClinicalDictation } from "@/lib/gemini";
 import { getCaseById, saveCase } from "@/lib/store";
 import { VisitNote } from "@/lib/types";
 
@@ -118,6 +118,12 @@ export async function POST(req: NextRequest) {
       engine,
     });
   } catch (err) {
+    if (err instanceof GeminiStructureError) {
+      return NextResponse.json(
+        { error: err.message, code: err.kind },
+        { status: 503 }
+      );
+    }
     console.error("POST /api/structure error:", err);
     return NextResponse.json(
       { error: "Failed to structure clinical dictation" },

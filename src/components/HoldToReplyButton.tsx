@@ -103,7 +103,7 @@ export function HoldToReplyButton({
         void finish(blob);
       };
       recorderRef.current = recorder;
-      recorder.start();
+      recorder.start(200);
       setSeconds(0);
       setPhase("recording");
       timerRef.current = setInterval(() => {

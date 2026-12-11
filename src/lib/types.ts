@@ -71,8 +71,16 @@ export interface StructuredClinicalNote {
   redFlags: string[];
   lowConfidenceFields: string[];
   doctorApproved: boolean;
+  /** Clinic login id recorded when the doctor approves the note. */
+  approvedBy?: string;
+  /** ISO time of that approval. */
+  approvedAt?: string;
+  /** True when Gemini failed and the keyword parser filled the note. */
+  basicParserUsed?: boolean;
   /** Internal clinician comment. Stripped from the public care view. */
   doctorComment?: string;
+  /** Shown to the doctor when the dictation names someone other than the open case. */
+  patientNameWarning?: string;
   summaries: Record<Language, LocalizedSummary>;
 }
 
@@ -156,6 +164,8 @@ export interface DocumentParse {
   confirmed: boolean;
   confirmedAt?: string;
   note: string;
+  /** Set on imaging reads. Low means the film was unclear or a finding was uncertain. */
+  confidence?: "high" | "low";
 }
 
 export interface SurgerySchedule {
@@ -252,6 +262,10 @@ export interface PatientCase {
   visits: VisitNote[];
   /** Invented sample patient. Shown with an Example badge. */
   demoExample?: boolean;
+  /** ISO time after which /patient/[token] stops working. */
+  shareExpiresAt?: string;
+  /** ISO time when the doctor revoked the current patient link. */
+  shareRevokedAt?: string;
   surgery?: SurgerySchedule | null;
   actionItems?: CaseActionItem[];
 }

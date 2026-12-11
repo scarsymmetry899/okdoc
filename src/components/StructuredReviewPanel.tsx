@@ -194,6 +194,23 @@ export function StructuredReviewPanel({
           </div>
         ) : visit ? (
           <>
+            {visit.structured.basicParserUsed && (
+              <p
+                role="status"
+                className="rounded-2xl px-4 py-3 text-sm font-semibold bg-amber-50 text-amber-950 ring-1 ring-amber-300"
+              >
+                Basic parser used, AI unavailable, please review
+              </p>
+            )}
+            {visit.structured.patientNameWarning && (
+              <section
+                role="alert"
+                aria-label="Patient name warning"
+                className="rounded-2xl p-4 border-2 border-[#DC2626] bg-red-50 text-red-950 dark:bg-red-950/40 dark:text-red-100"
+              >
+                <p className="text-sm font-semibold">{visit.structured.patientNameWarning}</p>
+              </section>
+            )}
             {/* Documented Allergies & AI Conflict Alerts */}
             {(patientAllergies ||
               (visit.structured.allergyWarnings &&
@@ -547,7 +564,7 @@ export function StructuredReviewPanel({
                 type="text"
                 value={visit.structured.followUpDate}
                 onChange={(e) => updateField("followUpDate", e.target.value)}
-                placeholder="Thu, 3 Dec 2026 · 6:00 PM"
+                placeholder="Next Thursday · 6:00 PM"
                 className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 px-3 text-base sm:text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
               />
               <input

@@ -6,6 +6,7 @@ import {
   isDoctorAuthenticatedRequest,
   unauthorizedDoctorResponse,
 } from "@/lib/auth";
+import { shareLinkBlockReason } from "@/lib/share-link";
 import { getCaseByShareToken, isDemoSeedCaseId } from "@/lib/store";
 
 export const maxDuration = 60;
@@ -58,6 +59,12 @@ export async function POST(req: NextRequest) {
 
     if (!isDoctor && !matchedCase) {
       return unauthorizedDoctorResponse();
+    }
+    if (!isDoctor && matchedCase && shareLinkBlockReason(matchedCase)) {
+      return NextResponse.json(
+        { error: "This care link is no longer active." },
+        { status: 410 }
+      );
     }
 
     if (!isDoctor && matchedCase) {

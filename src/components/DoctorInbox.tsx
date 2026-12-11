@@ -87,6 +87,8 @@ export function DoctorInbox({
   }, [activeVisit]);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const structuredEditedRef = useRef(false);
+  const editVersion = useRef(0);
+  const saveGeneration = useRef(0);
 
   const showToast = useCallback(
     (message: string, undo?: { caseId: string; visitId: string }) => {
@@ -174,7 +176,6 @@ export function DoctorInbox({
         if (res.ok) {
           const data = await res.json();
           if (data.structured) {
-            structuredEditedRef.current = false;
             return data.structured as StructuredClinicalNote;
           }
         }
@@ -206,7 +207,12 @@ export function DoctorInbox({
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Structuring failed");
+      if (!res.ok) {
+        throw new Error(
+          data.error ||
+            "Gemini could not structure this note. Your dictation is still in the box. Press Structure again."
+        );
+      }
       updateCaseInState(data.patientCase);
       setActiveVisit(data.visit);
       structuredEditedRef.current = false;
@@ -227,15 +233,68 @@ export function DoctorInbox({
     showToast,
   ]);
 
+  const persistVisit = useCallback(
+    async (caseId: string, visitToSave: VisitNote) => {
+      const res = await fetch(`/api/cases/${caseId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "upsert_visit",
+          visit: visitToSave,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Save failed");
+      updateCaseInState(data.patientCase);
+      activeVisitRef.current = visitToSave;
+      setActiveVisit(visitToSave);
+    },
+    [updateCaseInState]
+  );
+
+  const translateAfterSave = useCallback(
+    (
+      generation: number,
+      version: number,
+      caseId: string,
+      patientName: string,
+      visitToSave: VisitNote
+    ) => {
+      if (!structuredEditedRef.current) return;
+      void (async () => {
+        const synced = await syncLocalizedTranslations(
+          visitToSave.structured,
+          patientName
+        );
+        if (saveGeneration.current !== generation) return;
+        if (editVersion.current !== version) return;
+        const current = activeVisitRef.current;
+        if (!current || current.id !== visitToSave.id) return;
+        structuredEditedRef.current = false;
+        try {
+          await persistVisit(caseId, {
+            ...current,
+            structured: {
+              ...synced,
+              doctorComment: current.structured.doctorComment,
+              doctorApproved: current.structured.doctorApproved,
+            },
+          });
+        } catch {
+          // The first save already landed. A later edit is not overwritten.
+        }
+      })();
+    },
+    [persistVisit, syncLocalizedTranslations]
+  );
+
   const handleSaveDraft = useCallback(async () => {
     const visitNow = activeVisitRef.current;
     if (!selectedCase || !visitNow) return;
     setSavingDraft(true);
+    const generation = ++saveGeneration.current;
+    const version = editVersion.current;
     try {
-      const syncedStructured = await syncLocalizedTranslations(
-        visitNow.structured,
-        selectedCase.name
-      );
       const wasApprovedOrSent =
         visitNow.status === "sent" || visitNow.structured.doctorApproved;
       // A second save of an already-approved revision must reuse the one child
@@ -256,77 +315,56 @@ export function DoctorInbox({
         sentAt: undefined,
         status: "draft",
         structured: {
-          ...syncedStructured,
-          doctorComment: visitNow.structured.doctorComment,
+          ...visitNow.structured,
           doctorApproved: false,
         },
       };
-      const res = await fetch(`/api/cases/${selectedCase.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "upsert_visit",
-          visit: visitToSave,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Save failed");
-      updateCaseInState(data.patientCase);
-      setActiveVisit(visitToSave);
+      await persistVisit(selectedCase.id, visitToSave);
       showToast("Draft saved to patient timeline");
+      translateAfterSave(
+        generation,
+        version,
+        selectedCase.id,
+        selectedCase.name,
+        visitToSave
+      );
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Save failed");
     } finally {
       setSavingDraft(false);
     }
-  }, [
-    selectedCase,
-    syncLocalizedTranslations,
-    updateCaseInState,
-    showToast,
-  ]);
+  }, [selectedCase, persistVisit, translateAfterSave, showToast]);
 
   const handleApproveAndSend = useCallback(async () => {
-    if (!selectedCase || !activeVisit) return;
+    const visitNow = activeVisitRef.current;
+    if (!selectedCase || !visitNow) return;
     setSavingDraft(true);
+    const generation = ++saveGeneration.current;
+    const version = editVersion.current;
     try {
-      const syncedStructured = await syncLocalizedTranslations(
-        activeVisit.structured,
-        selectedCase.name
-      );
       const approvedVisit: VisitNote = {
-        ...activeVisit,
+        ...visitNow,
         status: "saved",
         structured: {
-          ...syncedStructured,
+          ...visitNow.structured,
           doctorApproved: true,
         },
       };
-      const res = await fetch(`/api/cases/${selectedCase.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "upsert_visit",
-          visit: approvedVisit,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to approve note");
-      updateCaseInState(data.patientCase);
-      setActiveVisit(approvedVisit);
+      await persistVisit(selectedCase.id, approvedVisit);
       setSendModalVisit(approvedVisit);
+      translateAfterSave(
+        generation,
+        version,
+        selectedCase.id,
+        selectedCase.name,
+        approvedVisit
+      );
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Could not approve note");
     } finally {
       setSavingDraft(false);
     }
-  }, [
-    selectedCase,
-    activeVisit,
-    syncLocalizedTranslations,
-    updateCaseInState,
-    showToast,
-  ]);
+  }, [selectedCase, persistVisit, translateAfterSave, showToast]);
 
   const handleUndoSend = async (caseId: string, visitId: string) => {
     try {
@@ -578,6 +616,25 @@ export function DoctorInbox({
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Could not update the task");
     updateCaseInState(data.patientCase);
+  };
+
+  const handleChangeShareLink = async (
+    caseId: string,
+    action: "revoke_share" | "reissue_share"
+  ) => {
+    const res = await fetch(`/api/cases/${caseId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not update the patient link");
+    updateCaseInState(data.patientCase);
+    showToast(
+      action === "revoke_share"
+        ? "Patient link revoked"
+        : "New patient link issued for 30 days"
+    );
   };
 
   const handleScheduleSurgery = async (
@@ -1076,6 +1133,9 @@ export function DoctorInbox({
               onScheduleSurgery={(surgery) =>
                 handleScheduleSurgery(selectedCase.id, surgery)
               }
+              onChangeShareLink={(action) =>
+                handleChangeShareLink(selectedCase.id, action)
+              }
               onSaveParsed={(attachmentId, parsed) =>
                 handleSaveParsed(selectedCase.id, attachmentId, parsed)
               }
@@ -1102,6 +1162,7 @@ export function DoctorInbox({
           onClose={() => setReviewOpen(false)}
           onChangeStructured={(nextStructured: StructuredClinicalNote) => {
             if (!activeVisit) return;
+            editVersion.current += 1;
             structuredEditedRef.current = true;
             setActiveVisit({
               ...activeVisit,

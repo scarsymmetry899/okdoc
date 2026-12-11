@@ -1,29 +1,70 @@
-# OkDoc — Voice-First Clinical Inbox & Multilingual Patient Care Workspace
+# OkDoc
 
-> **Speak once between OPD rooms.** OkDoc turns short natural voice notes from Indian OPD and tele-consult doctors into structured clinical records and clear, plain-language care views for patients in **English**, **Hindi (हिन्दी)**, and **Telugu (తెలుగు)**.
+OkDoc is a voice-first inbox for doctors in Indian OPD, tele-consult, and surgical clinics. A doctor dictates once, between rooms, instead of retyping the same update for the chart, the patient, and the ward. The patient gets a plain-language care page in English, Hindi, or Telugu.
 
----
+It is a clinical aid. It does not diagnose, and nothing is sent to a patient until the doctor approves it.
 
-## For judges
+## 30-second demo
 
-- **Live app:** https://okdoc-mocha.vercel.app
-- **Doctor inbox:** passcode-protected. Official judges can sign in with the clinic judge passcode configured as the Vercel env var `OKDOC_JUDGE_PASSCODE` (same doctor session as the clinic passcode). The value is not in this repository; the team will share it with official judges on request.
-- **No-login patient sample (Ramesh Kumar):** https://okdoc-mocha.vercel.app/patient/ramesh-kumar-4f8b2a9c1e6d
-- **Repo:** https://github.com/scarsymmetry899/okdoc
-- **Start with no API keys:** `docker compose up --build`, then open http://localhost:3000
-- **Demo video:** https://youtu.be/d6TKIdc7K6U
+1. Open the app and sign in. Production uses `OKDOC_DOCTOR_PASSCODE` or, when set, `OKDOC_JUDGE_PASSCODE`. Neither value is in this repository. Locally, if the doctor passcode variable is unset and this is not production, a development fallback is used. It is not printed here.
+2. Open **Ramesh Kumar**. Press a sample dictation, then **Structure & Prepare Summary**. Edit a field if you want, then **Approve & Send** and open the patient link.
+3. On the clinical board, open Fatima Khan’s chest film or Nandini Joshi’s wrist film. The red banner says SAMPLE / EXAMPLE.
 
----
+Live app: https://okdoc-mocha.vercel.app  
+Repo: https://github.com/scarsymmetry899/okdoc  
+No keys required locally: `docker compose up --build`, then http://localhost:3000  
+Demo video: https://youtu.be/d6TKIdc7K6U
 
-## Why OkDoc?
+## Architecture
 
-Most Indian OPD, tele-consult, and busy **hospital/surgical doctors** cannot keep walking back and forth between wards, OPD rooms, and the operating theatre (OT) just to check on a patient, read scattered chat threads, and type updates before heading to surgery. Typing the same update three times slows down care and pushes documentation to midnight.
+```mermaid
+flowchart LR
+  doctor[Doctor inbox]
+  patient[Public patient page]
+  app[Next.js app on Vercel]
+  transcribe["/api/transcribe"]
+  wispr[Wispr Flow API optional]
+  gemini[Gemini structuring translation and vision]
+  mongo[MongoDB Atlas]
+  local[Local JSON if no Mongo URI]
+  telegram[Telegram]
+  resend[Resend email]
 
-**OkDoc enables a complete two-way voice-first workflow:**
-1. **Patient Records Their Problem by Voice:** From their care link, the patient records their entire problem using **Wispr Flow** (or the built-in voice recorder). Both the **audio recording and transcript** are saved directly on their case alongside lab PDFs and wound photos.
-2. **Doctor Replays & Dictates Once (Even Between Wards or Before Surgery):** Without walking across the hospital, the doctor opens the case, **replays the patient's exact voice note**, holds **Wispr Flow** (or the in-app mic), and dictates their diagnosis, medicines, follow-up, and consultation window in English, Hindi, or Telugu.
-3. **AI Clinical Structuring & Segregation:** **Gemini AI** structures the note into editable clinical fields and segregates plain-language care instructions, Morning/Afternoon/Night medicine schedules, red-flag warnings, and clinic timings in **English**, **Hindi (हिन्दी)**, and **Telugu (తెలుగు)**.
-4. **One-Tap Dispatch & Patient Care Link:** Doctor reviews, approves, and sends via **Telegram**, **Email (Resend)**, **Copy**, or **Print Care Sheet**.
+  doctor --> app
+  patient -->|"/patient/token"| app
+  app --> transcribe
+  transcribe --> wispr
+  transcribe --> gemini
+  app --> gemini
+  app --> mongo
+  app --> local
+  app --> telegram
+  app --> resend
+```
+
+The Next.js app serves the doctor inbox and the public care page. `/api/transcribe` sends audio to the Wispr Flow API only when `WISPR_FLOW_API_KEY` is set. Otherwise it uses Gemini audio, and a doctor can also dictate with the Wispr desktop app straight into the text box. Gemini structures notes, translates Hindi and Telugu, and reads uploaded images and PDFs. Cases are stored in MongoDB Atlas when `MONGODB_URI` is set, and in `data/okdoc-store.json` or memory when it is not. Sending uses Telegram and Resend. Copy and print do not call those APIs.
+
+## Clinical safety
+
+- A care summary is not sent until the doctor presses **Approve & Send**. Drafts stay on the doctor side.
+- Parsed uploads stay labelled **AI extracted** until the doctor presses **Confirm findings**.
+- If a dictated medicine conflicts with the allergy written on the case, the review panel shows a red warning and keeps the medicine so the doctor can see it.
+- If the dictation names a different patient from the open case, the review panel shows a warning. The note is still saved on the open case only if the doctor continues.
+- An X-ray or ultrasound reading is an aid, not a diagnosis. Uncertain films are marked low confidence. The doctor confirms what is actually on the film.
+- If Gemini errors or rate-limits while structuring, the dictation stays in the box and the screen asks the doctor to try again. The transcript is not discarded.
+
+## Privacy and security
+
+This is what the code does.
+
+- **Where data lives.** With `MONGODB_URI`, cases are in that MongoDB database. Without it, they are in `data/okdoc-store.json` on the server, or in memory if that file cannot be written. The JSON file is not encrypted by the app.
+- **What is sent to Gemini.** When `GEMINI_API_KEY` is set, structuring sends the dictation, the open patient’s name and age, allergies, recent visit titles, and up to two attachment files. Translation sends the structured note. Vision parsing sends the uploaded image or PDF. Audio transcription sends the recording. Nothing is sent to Gemini when the key is absent. Public demo patient links do not call Gemini.
+- **Patient links.** `/patient/[token]` needs no login. The token is the secret. New links last 30 days (`OKDOC_SHARE_LINK_DAYS` can change that, from 1 to 365). The doctor can press **Revoke patient link**. A revoked link and a link past its expiry return HTTP 410. A link with no expiry time is not described as expired. Anyone who has a live URL can read that care page until it expires or is revoked. Sample tokens are not printed here.
+- **Doctor and judge auth.** The inbox requires a passcode. `OKDOC_DOCTOR_PASSCODE` is required in production. `OKDOC_JUDGE_PASSCODE`, when set, signs in to the same doctor session. The session cookie is httpOnly and lasts 7 days. Production will not sign a session without `OKDOC_AUTH_SECRET`. Logout revokes the session id. Failed logins are limited to 5 in 15 minutes, in memory, and in MongoDB when that database is configured. A second server does not share the in-memory counter.
+- **No real patient data.** Seed patients, clinics, labs, pharmacies, and registration numbers are invented. The two radiographs are openly licensed films with no name, date, or hospital text on them. See the credits below.
+- **What the patient page hides.** The public payload drops the raw dictation, doctor comment, allergy-warning text, email, and Telegram id. It still shows the approved care summary, medicines, and uploaded files on that case.
+
+Limits an auditor should weigh: the sample tokens are guessable because they are in the repo; a patient link is a bearer URL; the local JSON store is plaintext; Gemini receives clinical text and images when a key is set; the development signing secret and development passcode exist only when production env vars are unset.
 
 ---
 
@@ -118,6 +159,7 @@ cp .env.example .env.local
 | `OKDOC_DOCTOR_PASSCODE` | Clinic doctor passcode | Required in production. Never commit a real value. |
 | `OKDOC_AUTH_SECRET` | Session signing secret | Required in production. Never commit a real value. |
 | `OKDOC_JUDGE_PASSCODE` | Extra clinic passcode that signs in as the doctor when set | Optional (leave unset for a single passcode). Never commit a real value. |
+| `OKDOC_SHARE_LINK_DAYS` | Days before a new patient link expires | Optional. Defaults to 30. |
 
 > **MongoDB Atlas Note:** Ensure your current IP (or `0.0.0.0/0` for Vercel) is added under **MongoDB Atlas → Network Access** and URL-encode any special characters in `<db_password>`.
 
@@ -125,7 +167,7 @@ cp .env.example .env.local
 ```bash
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) for the Doctor Inbox, or visit [`/patient/ramesh-kumar-4f8b2a9c1e6d`](https://okdoc-mocha.vercel.app/patient/ramesh-kumar-4f8b2a9c1e6d) for a sample Patient Care View.
+Open [http://localhost:3000](http://localhost:3000) for the Doctor Inbox. A patient care page is `/patient/` plus that case’s share token. The token is not listed here.
 
 ---
 
@@ -197,7 +239,8 @@ The chest and wrist films are real radiographs, reused under their Wikimedia Com
 
 Each file carries a visible “SAMPLE / EXAMPLE – not a real medical record” banner. The same findings are stored in a PNG text chunk so OkDoc can parse them when `GEMINI_API_KEY` is not set. New photo or PDF uploads use Gemini vision when that key is present.
 
-## Known issues (pending fixes)
+## Known limits
 
-- Login rate limiting (5 failed attempts / 15 minutes) is enforced in this build (in-memory, and in MongoDB when `MONGODB_URI` is set). A multi-instance production deploy still needs that shared store or the limit resets per server.
-- Medicine brand names stay in Latin on Hindi and Telugu care sheets. The demo structurer translates known diagnoses, timings, and care lines; a live Gemini key translates the rest.
+- Login rate limiting is in memory unless MongoDB is configured, so it does not follow a doctor across more than one server.
+- Medicine brand names stay in Latin on Hindi and Telugu pages. Common instruction phrases are translated in the app. A live Gemini key translates the rest of a new note.
+- A patient link with no expiry time stays open until the doctor revokes it. New links record an expiry.

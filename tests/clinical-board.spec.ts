@@ -1,8 +1,24 @@
 import { expect, Page, test } from "@playwright/test";
-import { parseFollowUpDate } from "../src/lib/format-utils";
+import { getDoctorPasscode } from "../src/lib/clinic-passcode";
+import { classifyParsedUpload } from "../src/lib/clinical-sort";
+import { parseFollowUpDate, resolveSpokenFollowUp } from "../src/lib/format-utils";
 
-const PASSCODE = process.env.OKDOC_DOCTOR_PASSCODE || "okdoc2026";
+const PASSCODE = getDoctorPasscode() || "";
 const ARTIFACTS = "/opt/cursor/artifacts";
+
+async function saveShot(page: Page, name: string) {
+  const path = `${ARTIFACTS}/${name}`;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      await page.screenshot({ path, fullPage: false });
+      return;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (!message.includes("EAGAIN") || attempt === 2) throw err;
+      await page.waitForTimeout(400);
+    }
+  }
+}
 
 async function login(page: Page) {
   const loginRes = await page.request.post("/api/auth/login", {
@@ -14,6 +30,40 @@ async function login(page: Page) {
   });
   expect(resetRes.ok()).toBeTruthy();
 }
+
+test("a weekday with no calendar date is the next upcoming Thursday", () => {
+  const friday = new Date("2026-12-11T04:30:00.000Z");
+  const stamp = resolveSpokenFollowUp(
+    "Thu, 10 Dec 2026 · 6:00 PM",
+    "Review on Thursday at 6 PM",
+    friday
+  );
+  expect(stamp).toBe("Thu, 17 Dec 2026 · 6:00 PM");
+  const explicit = resolveSpokenFollowUp(
+    "Review in 7 days",
+    "Next follow up Thursday 3 December at 6 PM",
+    friday
+  );
+  expect(explicit).toContain("3 Dec 2026");
+  expect(explicit).toContain("6:00 PM");
+});
+
+test("a chest X-ray parse is an imaging note, not a wound photo", () => {
+  const classified = classifyParsedUpload({
+    documentType: "Chest X-ray",
+    documentDate: "4 Dec 2026",
+    summary: "Lungs are clear.",
+    findings: [],
+    actionLine: "No acute action.",
+    actionDone: false,
+    source: "gemini",
+    confirmed: false,
+    note: "",
+  });
+  expect(classified.documentKind).toBe("imaging_note");
+  expect(classified.testCategory).toBe("imaging_xray");
+  expect(classified.attachmentKind).toBe("lab_pdf");
+});
 
 test("relative 72-hour follow-up keeps the visit clock", () => {
   const anchor = new Date(2026, 11, 8, 15, 40, 0);
@@ -55,10 +105,7 @@ test("doctor flow: labs, vitals, comments, board, surgery, language, and hold-to
     .first();
   await expect(rameshCard).not.toHaveClass(/ring-\[#DC2626\]/);
 
-  await page.screenshot({
-    path: `${ARTIFACTS}/surgery-inbox-desktop.png`,
-    fullPage: false,
-  });
+  await saveShot(page, "surgery-inbox-desktop.png");
 
   await page.getByRole("button", { name: "Clinical board" }).click();
   const board = page.getByLabel("Clinical board");
@@ -71,10 +118,7 @@ test("doctor flow: labs, vitals, comments, board, surgery, language, and hold-to
   await expect(board.getByText("Example · Chest X-ray PA view").first()).toBeVisible();
   await expect(board.getByText("Fit for discharge — post-procedure recovery").first()).toBeVisible();
   await expect(board.getByText("Example").first()).toBeVisible();
-  await page.screenshot({
-    path: `${ARTIFACTS}/dashboard-desktop.png`,
-    fullPage: false,
-  });
+  await saveShot(page, "dashboard-desktop.png");
 
   await page.getByRole("button", { name: "Inbox" }).click();
   await page.getByRole("button", { name: "Record consult", exact: true }).click();
@@ -124,10 +168,7 @@ test("doctor flow: labs, vitals, comments, board, surgery, language, and hold-to
   await review.getByLabel("Doctor comment").fill("Ward: confirm no penicillin allergy before the first dose.");
   await review.getByLabel("Afternoon dose").first().check();
   await expect(review.getByLabel("Afternoon dose").first()).toBeChecked();
-  await page.screenshot({
-    path: `${ARTIFACTS}/voice-note-sorted-desktop.png`,
-    fullPage: false,
-  });
+  await saveShot(page, "voice-note-sorted-desktop.png");
   await review.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText("Draft saved to patient timeline")).toBeVisible({
     timeout: 20_000,
@@ -193,23 +234,14 @@ test("doctor flow: labs, vitals, comments, board, surgery, language, and hold-to
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Inbox" }).click();
-  await page.screenshot({
-    path: `${ARTIFACTS}/surgery-inbox-mobile.png`,
-    fullPage: false,
-  });
+  await saveShot(page, "surgery-inbox-mobile.png");
   await page.getByRole("button", { name: "Clinical board" }).click();
-  await page.screenshot({
-    path: `${ARTIFACTS}/dashboard-mobile.png`,
-    fullPage: false,
-  });
+  await saveShot(page, "dashboard-mobile.png");
 
   await page.getByRole("button", { name: "Inbox" }).click();
   await page.getByRole("button", { name: /Kavitha Menon/ }).first().click();
   await expect(page.getByRole("button", { name: "Hold to reply" })).toBeVisible();
-  await page.screenshot({
-    path: `${ARTIFACTS}/voice-note-sorted-mobile.png`,
-    fullPage: false,
-  });
+  await saveShot(page, "voice-note-sorted-mobile.png");
 
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => {
@@ -247,10 +279,7 @@ test("doctor flow: labs, vitals, comments, board, surgery, language, and hold-to
   await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
   await page.mouse.down();
   await expect(page.getByText(/Recording voice reply/i)).toBeVisible({ timeout: 10_000 });
-  await page.screenshot({
-    path: `${ARTIFACTS}/hold-reply-recording-mobile.png`,
-    fullPage: false,
-  });
+  await saveShot(page, "hold-reply-recording-mobile.png");
   await page.mouse.move(box!.x + box!.width / 2, Math.max(8, box!.y - 140));
   await page.mouse.up();
   await expect(page.getByText(/Recording cancelled/i)).toBeVisible();
@@ -265,12 +294,12 @@ test("doctor flow: labs, vitals, comments, board, surgery, language, and hold-to
   );
   await page.mouse.down();
   await expect(page.getByText(/Recording voice reply/i)).toBeVisible({ timeout: 10_000 });
-  await page.screenshot({
-    path: `${ARTIFACTS}/hold-reply-recording-desktop.png`,
-    fullPage: false,
-  });
+  await saveShot(page, "hold-reply-recording-desktop.png");
+  await page.waitForTimeout(800);
   await page.mouse.up();
-  await expect(page.getByText(/GEMINI_API_KEY|WISPR_FLOW_API_KEY/i)).toBeVisible();
+  await expect(page.getByText(/GEMINI_API_KEY|WISPR_FLOW_API_KEY/)).toBeVisible({
+    timeout: 20_000,
+  });
 
   const audio = Buffer.alloc(8000, 1).toString("base64");
   const transcribe = await page.request.post("/api/transcribe", {
@@ -318,7 +347,11 @@ test("a second save of an approved revision does not create another draft", asyn
   await expect(review.getByLabel("Medicine name").first()).toHaveValue(/FirstRevision/);
   await review.getByLabel("Doctor comment").fill("Still the same draft");
   await expect(review.getByLabel("Doctor comment")).toHaveValue(/same draft/);
+  const saved = page.waitForResponse(
+    (res) => res.url().includes("/api/cases/") && res.request().method() === "PATCH"
+  );
   await review.getByRole("button", { name: "Save draft" }).click();
+  expect((await saved).ok()).toBeTruthy();
   await expect(page.getByText("Draft saved to patient timeline").last()).toBeVisible({
     timeout: 20_000,
   });

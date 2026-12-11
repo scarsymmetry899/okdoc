@@ -1,10 +1,11 @@
 import { expect, Page, test } from "@playwright/test";
 import fs from "node:fs";
+import { getDoctorPasscode } from "../src/lib/clinic-passcode";
 
 const RAMESH_SHARE_TOKEN = "ramesh-kumar-4f8b2a9c1e6d";
 const LAKSHMI_SHARE_TOKEN = "lakshmi-devi-9d3c7e1a5b82";
 const ANANYA_SHARE_TOKEN = "ananya-sharma-2c8e6f4a9d71";
-const PASSCODE = process.env.OKDOC_DOCTOR_PASSCODE || "okdoc2026";
+const PASSCODE = getDoctorPasscode() || "";
 
 function assertSafeLiveReset() {
   const target = process.env.PLAYWRIGHT_BASE_URL || "";
@@ -69,7 +70,8 @@ test.describe("OkDoc Comprehensive Edge-Case Verification", () => {
       page.getByRole("heading", { name: /Sign in to OkDoc Clinical Studio/i })
     ).toBeVisible();
     const loginPageText = await page.locator("body").innerText();
-    expect(loginPageText).not.toContain("okdoc2026");
+    const configured = getDoctorPasscode();
+    if (configured) expect(loginPageText).not.toContain(configured);
     expect(loginPageText).not.toContain("OKDOC_DOCTOR_PASSCODE");
     expect(loginPageText).not.toContain("OKDOC_JUDGE_PASSCODE");
 

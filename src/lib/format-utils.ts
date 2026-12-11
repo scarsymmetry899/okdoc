@@ -336,11 +336,92 @@ export function parseFollowUpDate(
     const meridiem = timeMatch[3].toLowerCase();
     if (meridiem === "pm" && hour < 12) hour += 12;
     if (meridiem === "am" && hour === 12) hour = 0;
-  } else if (/evening|tele/i.test(text)) {
+  } else if (/evening|tele|shaam/i.test(text)) {
     hour = 18;
   }
   target.setHours(hour, minute, 0, 0);
   return target;
+}
+
+const WEEKDAY_WORD =
+  /\b(sun(?:day)?|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?)\b/i;
+const CALENDAR_DATE =
+  /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
+
+/** A Date whose local fields match the clock in India, so weekday math is IST. */
+export function istWallClock(now = new Date()): Date {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const read = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((part) => part.type === type)?.value);
+  return new Date(
+    read("year"),
+    read("month") - 1,
+    read("day"),
+    read("hour"),
+    read("minute"),
+    read("second")
+  );
+}
+
+export function clinicTodayLabel(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(now);
+}
+
+export function formatFollowUpStamp(date: Date): string {
+  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const months = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+  ];
+  let hour = date.getHours();
+  const minute = String(date.getMinutes()).padStart(2, "0");
+  const meridiem = hour >= 12 ? "PM" : "AM";
+  hour = hour % 12 || 12;
+  return `${days[date.getDay()]}, ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()} · ${hour}:${minute} ${meridiem}`;
+}
+
+/**
+ * A weekday with no calendar date is the next upcoming day in IST.
+ * An explicit day and month spoken by the doctor is kept.
+ */
+export function resolveSpokenFollowUp(
+  extracted: string,
+  rawDictation: string,
+  now = new Date()
+): string {
+  const spoken =
+    rawDictation.match(
+      /(?:follow[\s-]?up|review on|come back|revisit|next consult)[^.\n]{0,120}/i
+    )?.[0] || "";
+  const ist = istWallClock(now);
+  const spokenCalendar =
+    CALENDAR_DATE.test(spoken) || /\b20\d{2}-\d{2}-\d{2}\b/.test(spoken);
+  if (spoken && spokenCalendar) {
+    return formatFollowUpStamp(parseFollowUpDate(spoken, ist));
+  }
+  const source = spoken || extracted || "";
+  const namesWeekday = WEEKDAY_WORD.test(source);
+  if (!namesWeekday) return (extracted || source).trim();
+  let target = parseFollowUpDate(source, ist);
+  while (target.getTime() + 60_000 < ist.getTime()) {
+    target = new Date(target.getTime() + 7 * 24 * 60 * 60 * 1000);
+  }
+  return formatFollowUpStamp(target);
 }
 
 function formatLocalIcsStamp(d: Date): string {

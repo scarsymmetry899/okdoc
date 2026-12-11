@@ -5,6 +5,7 @@ import {
   sanitizeCaseForPatient,
 } from "@/lib/auth";
 import { analyzeReportContent } from "@/lib/report-analyzer";
+import { shareLinkBlockReason } from "@/lib/share-link";
 import {
   getCaseByShareToken,
   isDemoSeedCaseId,
@@ -105,6 +106,19 @@ export async function GET(
   if (!patientCase) {
     return NextResponse.json({ error: "Patient link not found" }, { status: 404 });
   }
+  const blocked = shareLinkBlockReason(patientCase);
+  if (blocked) {
+    return NextResponse.json(
+      {
+        error:
+          blocked === "revoked"
+            ? "This care link was revoked by the clinic."
+            : "This care link has expired.",
+        reason: blocked,
+      },
+      { status: 410 }
+    );
+  }
   return NextResponse.json({ patientCase: sanitizeCaseForPatient(patientCase) });
 }
 
@@ -119,6 +133,19 @@ export async function POST(
       return NextResponse.json(
         { error: "Patient link not found" },
         { status: 404 }
+      );
+    }
+    const blocked = shareLinkBlockReason(patientCase);
+    if (blocked) {
+      return NextResponse.json(
+        {
+          error:
+            blocked === "revoked"
+              ? "This care link was revoked by the clinic."
+              : "This care link has expired.",
+          reason: blocked,
+        },
+        { status: 410 }
       );
     }
 

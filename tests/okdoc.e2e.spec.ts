@@ -1,8 +1,9 @@
 import { expect, Page, test } from "@playwright/test";
+import { getDoctorPasscode } from "../src/lib/clinic-passcode";
 
 const RAMESH_SHARE_TOKEN = "ramesh-kumar-4f8b2a9c1e6d";
 const LAKSHMI_SHARE_TOKEN = "lakshmi-devi-9d3c7e1a5b82";
-const PASSCODE = process.env.OKDOC_DOCTOR_PASSCODE || "okdoc2026";
+const PASSCODE = getDoctorPasscode() || "";
 
 function assertSafeLiveReset() {
   const target = process.env.PLAYWRIGHT_BASE_URL || "";
@@ -561,7 +562,7 @@ test.describe("OkDoc End-to-End Clinical Workflow", () => {
       .getByLabel("Medicine name")
       .first()
       .fill("Tab. Telma 40 mg (Custom)");
-    await reviewPanel.getByRole("button", { name: "Night" }).first().click();
+    await reviewPanel.getByRole("checkbox", { name: "Night dose" }).first().click();
     await reviewPanel
       .getByLabel("Custom reminder times")
       .first()
