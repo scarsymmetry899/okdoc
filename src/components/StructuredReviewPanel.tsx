@@ -63,6 +63,16 @@ export function StructuredReviewPanel({
   onApproveAndSend: () => void;
 }) {
   const [showOriginal, setShowOriginal] = useState(false);
+  const [stillStructuring, setStillStructuring] = useState(false);
+
+  useEffect(() => {
+    if (!isOrganizing) {
+      setStillStructuring(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setStillStructuring(true), 8000);
+    return () => window.clearTimeout(timer);
+  }, [isOrganizing]);
 
   useEffect(() => {
     if (!open && !isOrganizing) return;
@@ -156,7 +166,9 @@ export function StructuredReviewPanel({
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {isOrganizing
-                ? "Organising your note…"
+                ? stillStructuring
+                  ? "Still structuring…"
+                  : "Organising your note…"
                 : "Verify fields below before sending"}
             </p>
           </div>
@@ -177,7 +189,7 @@ export function StructuredReviewPanel({
           <div className="space-y-4 animate-pulse" role="status" aria-live="polite">
             <div className="flex items-center gap-2.5 text-sm font-semibold text-[#0052CC] dark:text-blue-400">
               <Sparkles className="w-4 h-4 animate-spin" />
-              <span>Organising your note…</span>
+              <span>{stillStructuring ? "Still structuring…" : "Organising your note…"}</span>
             </div>
             <div className="rounded-2xl bg-white dark:bg-[#101827] p-4 shadow-card space-y-2.5">
               <div className="h-3 w-28 bg-blue-100 dark:bg-slate-800 rounded" />

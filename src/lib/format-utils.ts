@@ -173,6 +173,16 @@ export const LANG_TAG: Record<Language, string> = {
   te: "TE · తెలుగు",
 };
 
+/** Turn "6:00 p.m.", "6:30 P.M.", "a. m." and "shaam 6 baje" into "6:00 pm" / "6 pm". */
+export function normalizeSpokenTime(text: string): string {
+  return (text || "")
+    .replace(/\bshaam\s+(\d{1,2})(?::(\d{2}))?(?:\s*baje)?/gi, (_, hour: string, minute?: string) =>
+      minute ? `${hour}:${minute} pm` : `${hour} pm`
+    )
+    .replace(/\ba\s*\.?\s*m\s*\.?/gi, "am")
+    .replace(/\bp\s*\.?\s*m\s*\.?/gi, "pm");
+}
+
 /**
  * Parses a clinical follow-up string like "Thu, 3 Dec 2026 · 6:00 PM",
  * "After 6 weeks", "In 5 days", or "2026-12-15" into a local Date.
@@ -181,7 +191,7 @@ export function parseFollowUpDate(
   followUpText: string,
   now: Date = new Date()
 ): Date {
-  const text = (followUpText || "").trim();
+  const text = normalizeSpokenTime(followUpText || "").trim();
   const base = new Date(now);
   base.setSeconds(0, 0);
 
@@ -324,7 +334,9 @@ export function parseFollowUpDate(
   // Extract explicit clock time (e.g. "6:00 PM", "10:30 AM") or default to 10:00 AM.
   // A relative hour offset such as "Review in 72 hours" already carries the visit clock.
   // Overwriting it with 10:00 AM drops the time the doctor actually meant.
-  const timeMatch = text.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
+  const timeMatch = text.match(
+    /\b(\d{1,2})(?::(\d{2}))?\s*(a\s*\.?\s*m\s*\.?|p\s*\.?\s*m\s*\.?)\b/i
+  );
   if (usedRelativeHours && !timeMatch) {
     return target;
   }
@@ -333,7 +345,7 @@ export function parseFollowUpDate(
   if (timeMatch) {
     hour = Number(timeMatch[1]);
     minute = timeMatch[2] ? Number(timeMatch[2]) : 0;
-    const meridiem = timeMatch[3].toLowerCase();
+    const meridiem = timeMatch[3].toLowerCase().replace(/[\s.]/g, "");
     if (meridiem === "pm" && hour < 12) hour += 12;
     if (meridiem === "am" && hour === 12) hour = 0;
   } else if (/evening|tele|shaam/i.test(text)) {
@@ -404,9 +416,10 @@ export function resolveSpokenFollowUp(
   rawDictation: string,
   now = new Date()
 ): string {
+  const spokenSource = normalizeSpokenTime(rawDictation);
   const spoken =
-    rawDictation.match(
-      /(?:follow[\s-]?up|review on|come back|revisit|next consult)[^.\n]{0,120}/i
+    spokenSource.match(
+      /(?:follow[\s-]?up|review on|come back|revisit|next consult)[^.\n।]{0,120}/i
     )?.[0] || "";
   const ist = istWallClock(now);
   const spokenCalendar =

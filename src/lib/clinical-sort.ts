@@ -239,6 +239,26 @@ export function buildClinicalBoard(cases: PatientCase[]): {
       });
     }
 
+    for (const message of patientCase.messages || []) {
+      if (message.sender !== "doctor" || !message.text?.trim()) continue;
+      const snippet = message.text.trim().slice(0, 48);
+      const alreadyNoted = patientCase.visits.some((visit) =>
+        (visit.rawDictation || "").includes(snippet)
+      );
+      if (alreadyNoted) continue;
+      buckets.opd_note.push({
+        key: `voice-${message.id}`,
+        section: "opd_note",
+        caseId: patientCase.id,
+        patientName: patientCase.name,
+        age: patientCase.age,
+        title: message.text.trim().slice(0, 80),
+        detail: "Voice reply",
+        category: "Voice reply",
+        demo: Boolean(patientCase.demoExample),
+      });
+    }
+
     for (const visit of patientCase.visits) {
       const kind =
         visit.documentKind ||

@@ -155,6 +155,8 @@ export interface ParsedFinding {
 export interface DocumentParse {
   documentType: string;
   documentDate: string;
+  /** Name printed on the file, when the parser could read one. */
+  patientName?: string;
   summary: string;
   findings: ParsedFinding[];
   actionLine: string;

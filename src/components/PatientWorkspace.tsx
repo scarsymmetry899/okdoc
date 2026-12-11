@@ -30,6 +30,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { blobTo16kHzWavBase64 } from "@/lib/audio-recorder";
 import { DOCUMENT_KIND_META } from "@/lib/clinical-sort";
+import { uploadNameWarning } from "@/lib/patient-name";
 import {
   copyTextSafely,
   formatTimestamp,
@@ -698,6 +699,11 @@ export function PatientWorkspace({
                         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                           {att.summaryTag || att.fileName}
                         </p>
+                        {uploadNameWarning(att.parsed?.patientName, patientCase.name) && (
+                          <p className="text-[11px] text-[#DC2626] font-semibold">
+                            Name on this file does not match {patientCase.name}.
+                          </p>
+                        )}
                         {att.parsed?.actionLine && !att.parsed.actionDone && (
                           <p className="text-[11px] text-amber-800 dark:text-amber-200 line-clamp-2 font-semibold">
                             Action: {att.parsed.actionLine}
@@ -1073,6 +1079,7 @@ export function PatientWorkspace({
 
       <AttachmentPreviewModal
         attachment={previewAttachment}
+        patientName={patientCase.name}
         onClose={() => setPreviewAttachment(null)}
         onSaveParsed={
           onSaveParsed

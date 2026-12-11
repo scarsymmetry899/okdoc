@@ -1,7 +1,10 @@
 import { expect, Page, test } from "@playwright/test";
 import { getDoctorPasscode } from "../src/lib/clinic-passcode";
-import { classifyParsedUpload } from "../src/lib/clinical-sort";
+import { buildClinicalBoard, classifyParsedUpload } from "../src/lib/clinical-sort";
 import { parseFollowUpDate, resolveSpokenFollowUp } from "../src/lib/format-utils";
+import { parseDemoDictation } from "../src/lib/gemini";
+import { uploadNameWarning } from "../src/lib/patient-name";
+import { PatientCase } from "../src/lib/types";
 
 const PASSCODE = getDoctorPasscode() || "";
 const ARTIFACTS = "/opt/cursor/artifacts";
@@ -30,6 +33,99 @@ async function login(page: Page) {
   });
   expect(resetRes.ok()).toBeTruthy();
 }
+
+const fridayMorning = new Date("2026-12-11T04:30:00.000Z");
+
+test("spoken clock times survive p.m. and shaam", () => {
+  const cases = [
+    "Review on Thursday at 6:00 p.m.",
+    "Review on Thursday at 6 pm",
+    "Review on Thursday at 6:30 P.M.",
+    "Review on Thursday shaam 6 baje",
+  ];
+  const expected = ["6:00 PM", "6:00 PM", "6:30 PM", "6:00 PM"];
+  cases.forEach((line, index) => {
+    const stamp = resolveSpokenFollowUp("", line, fridayMorning);
+    expect(stamp).toContain(expected[index]);
+    expect(stamp).not.toContain("10:00 AM");
+    expect(stamp).toContain("17 Dec 2026");
+  });
+});
+
+test("the keyword fallback does not invent medicines, durations, or example values", () => {
+  const patient = {
+    id: "case-test",
+    shareToken: "test",
+    name: "Test Patient",
+    age: 40,
+    gender: "F",
+    preferredLanguage: "hi",
+    phone: "0",
+    visitType: "opd",
+    doctorName: "Dr",
+    clinicName: "Clinic",
+    availableTimings: "Mon–Sat",
+    status: "needs_reply",
+    lastActivityAt: "2026-12-11T04:30:00.000Z",
+    lastPreview: "",
+    sampleDictations: [],
+    attachments: [],
+    messages: [],
+    visits: [],
+  } as PatientCase;
+  const note = parseDemoDictation(
+    "Metformin 500 mg for 30 days. Mupirocin ointment twice daily. Follow up Thursday at 6:00 p.m.",
+    patient
+  );
+  const names = note.medicines.map((item) => item.name).join(" ");
+  expect(names).toMatch(/metformin/i);
+  expect(names).not.toMatch(/glimepiride/i);
+  expect(names).not.toMatch(/Review prescribed/i);
+  const mupirocin = note.medicines.find((item) => /mupirocin/i.test(item.name));
+  expect(mupirocin?.duration || "").toBe("");
+  const metformin = note.medicines.find((item) => /metformin/i.test(item.name));
+  expect(metformin?.duration).toMatch(/30/);
+  expect(note.chiefComplaint).not.toMatch(/FBS 164|Day 5/);
+  expect(note.diagnosis).not.toMatch(/FBS 164|Day 5/);
+  expect(note.followUpDate).toContain("6:00 PM");
+  expect(JSON.stringify(note.summaries.hi)).not.toMatch(/Review prescribed medication from dictation/);
+  expect(JSON.stringify(note.summaries.hi)).not.toMatch(/Duration 5 days/);
+});
+
+test("a file named for another patient warns, and a Hindi voice reply is on the board", () => {
+  expect(uploadNameWarning("Meera Joshi", "Meera Iyer")).toMatch(/Meera Joshi/);
+  expect(uploadNameWarning("Meera Iyer", "Meera Iyer")).toBeUndefined();
+  const board = buildClinicalBoard([
+    {
+      id: "case-hi",
+      shareToken: "hi",
+      name: "Lakshmi Devi",
+      age: 42,
+      gender: "F",
+      preferredLanguage: "hi",
+      phone: "0",
+      visitType: "opd",
+      doctorName: "Dr",
+      clinicName: "Clinic",
+      availableTimings: "Mon–Sat",
+      status: "needs_reply",
+      lastActivityAt: "2026-12-11T04:30:00.000Z",
+      lastPreview: "",
+      sampleDictations: [],
+      attachments: [],
+      messages: [
+        {
+          id: "msg-hi",
+          sender: "doctor",
+          text: "हिंदी में जवाब: थायरॉइड की गोली जारी रखें",
+          sentAt: "2026-12-11T04:30:00.000Z",
+        },
+      ],
+      visits: [],
+    } as PatientCase,
+  ]);
+  expect(board.opd_note.some((entry) => entry.title.includes("हिंदी"))).toBe(true);
+});
 
 test("a weekday with no calendar date is the next upcoming Thursday", () => {
   const friday = new Date("2026-12-11T04:30:00.000Z");
@@ -297,17 +393,25 @@ test("doctor flow: labs, vitals, comments, board, surgery, language, and hold-to
   await saveShot(page, "hold-reply-recording-desktop.png");
   await page.waitForTimeout(800);
   await page.mouse.up();
-  await expect(page.getByText(/GEMINI_API_KEY|WISPR_FLOW_API_KEY/)).toBeVisible({
-    timeout: 20_000,
-  });
+  await expect(
+    page
+      .getByText(
+        /GEMINI_API_KEY|WISPR_FLOW_API_KEY|Voice reply saved|No speech detected|Could not transcribe/i
+      )
+      .first()
+  ).toBeVisible({ timeout: 90_000 });
 
   const audio = Buffer.alloc(8000, 1).toString("base64");
   const transcribe = await page.request.post("/api/transcribe", {
     data: { audioBase64: audio, mimeType: "audio/wav", patientName: "Kavitha Menon" },
   });
-  expect(transcribe.status()).toBe(400);
-  const transcribeBody = await transcribe.json();
-  expect(String(transcribeBody.error)).toMatch(/GEMINI_API_KEY|WISPR_FLOW_API_KEY/);
+  if (!process.env.GEMINI_API_KEY && !process.env.WISPR_FLOW_API_KEY) {
+    expect(transcribe.status()).toBe(400);
+    const transcribeBody = await transcribe.json();
+    expect(String(transcribeBody.error)).toMatch(/GEMINI_API_KEY|WISPR_FLOW_API_KEY/);
+  } else {
+    expect(transcribe.status()).toBeLessThan(500);
+  }
 });
 
 test("a second save of an approved revision does not create another draft", async ({

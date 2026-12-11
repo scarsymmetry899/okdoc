@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { classifyParsedUpload } from "@/lib/clinical-sort";
+import { uploadNameWarning } from "@/lib/patient-name";
 import { DocumentParse, LabValue, PatientAttachment, TestCategory } from "@/lib/types";
 import { formatTimestamp, TEST_CATEGORY_META } from "@/lib/format-utils";
 
@@ -182,10 +183,12 @@ export function AttachmentPreviewModal({
   attachment,
   onClose,
   onSaveParsed,
+  patientName,
 }: {
   attachment: PatientAttachment | null;
   onClose: () => void;
   onSaveParsed?: (attachmentId: string, parsed: DocumentParse) => Promise<void>;
+  patientName?: string;
 }) {
   useEffect(() => {
     if (!attachment) return;
@@ -199,6 +202,7 @@ export function AttachmentPreviewModal({
   if (!attachment) return null;
 
   const isPdf = attachment.mimeType === "application/pdf";
+  const nameWarning = uploadNameWarning(attachment.parsed?.patientName, patientName || "");
 
   return (
     <div
@@ -256,6 +260,11 @@ export function AttachmentPreviewModal({
         </div>
 
         <div className="p-5 sm:p-6 overflow-auto okdoc-scroll bg-slate-50 dark:bg-[#090E17] flex-1 flex flex-col items-center justify-center gap-5">
+          {nameWarning && (
+            <p role="alert" className="w-full rounded-xl bg-red-50 text-red-950 text-sm font-semibold px-3 py-2">
+              {nameWarning}
+            </p>
+          )}
           {isPdf ? (
             <iframe
               src={attachment.dataUrl}

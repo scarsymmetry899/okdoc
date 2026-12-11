@@ -1,6 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import {
   clinicTodayLabel,
+  normalizeSpokenTime,
   parseDurationDays,
   resolveSpokenFollowUp,
 } from "./format-utils";
@@ -742,8 +743,9 @@ function durationSpokenNear(raw: string, name: string): string {
   const lower = raw.toLowerCase();
   const index = token ? lower.indexOf(token) : -1;
   if (index < 0) return "";
-  const window = raw.slice(Math.max(0, index - 40), index + 160);
-  return window.match(/(\d+\s*(?:days?|din|weeks?|months?))/i)?.[1] || "";
+  const after = raw.slice(index, Math.min(raw.length, index + 90));
+  const clause = after.split(/[.\n।;]/)[0];
+  return clause.match(/(\d+\s*(?:days?|din|weeks?|months?))/i)?.[1] || "";
 }
 
 export function patientNameWarning(raw: string, openName: string): string | undefined {
@@ -850,7 +852,7 @@ export async function structureClinicalDictation(
         apiKey,
         apiVersion: "v1beta",
         httpOptions: {
-          timeout: 15000,
+          timeout: 45000,
           retryOptions: { attempts: 1 },
         },
       });
@@ -932,7 +934,7 @@ COMPLETE TRANSLATION & SCRIPT PURITY:
 Default consultTimings if not overridden: "${patient.availableTimings}".
 TODAY is ${clinicTodayLabel()} in Asia/Kolkata.
 - A weekday without a calendar date means the next upcoming weekday. Never write a follow-up date that has already passed.
-- Do not copy a medicine, dose, or duration from an earlier visit. Include a medicine only if this dictation names it. If the doctor does not say how long, leave duration as an empty string. Do not invent 5 days or 7 days.
+- Do not copy a medicine, dose, or duration from an earlier visit. Include a medicine only if this dictation names it. A duration applies only to the medicine named in the same clause. If Metformin is for 30 days and Mupirocin has no duration, leave Mupirocin's duration as an empty string. Never reuse 5 days, 7 days, or 30 days from another medicine or from an example case.
 - If the dictation names a different person than ${patient.name}, still write the note for ${patient.name}.`;
 
       const promptText = `Patient: ${patient.name}, ${patient.age}Y/${patient.gender}, Preferred language: ${patient.preferredLanguage}
@@ -989,8 +991,9 @@ ${rawDictation.trim()}
         if (cooldowns[model] && Date.now() < cooldowns[model]) {
           continue;
         }
+        for (let attempt = 0; attempt < 2 && !rawText; attempt += 1) {
         try {
-          const timeoutMs = 15_000;
+          const timeoutMs = 45_000;
           const interaction = await withTimeout(
             ai.interactions.create({
               model,
@@ -1016,6 +1019,7 @@ ${rawDictation.trim()}
             cooldowns[model] = Date.now() + 10 * 60_000;
           }
           console.warn(`Gemini model ${model} failed, trying fallback:`, err);
+        }
         }
       }
 
@@ -1204,7 +1208,7 @@ function parseFrequencyCode(text: string): {
   return { code: "1-0-0", morning: true, afternoon: false, night: false };
 }
 
-function parseDemoDictation(
+export function parseDemoDictation(
   raw: string,
   patient: PatientCase
 ): StructuredClinicalNote {
@@ -1338,33 +1342,43 @@ function parseDemoDictation(
         Math.min(raw.length, match.index + 120)
       );
       const freq = parseFrequencyCode(windowText);
-      const durMatch = windowText.match(/(\d+\s*(?:days?|din|weeks?|months?))/i);
+      const frequencySpoken = /\b[01]-[01]-[01]\b|sos|\bbd\b|\btds\b|twice|thrice|bedtime/i.test(
+        windowText
+      );
+      const strength = windowText.match(/\d+(?:\.\d+)?\s*(?:mg|mcg|ml|%|g)\b/i)?.[0] || "";
+      const token =
+        raw.slice(match.index!).match(/^[A-Za-z]+/)?.[0] || match[0];
+      const spokenName = `${token}${strength ? ` ${strength}` : ""}`;
+      const duration = durationSpokenNear(raw, match[0]);
       const relation: FoodRelation = /empty stomach|khali pet|before|pehle/i.test(
         windowText
       )
         ? "before_food"
         : /after|baad|tarvata/i.test(windowText)
         ? "after_food"
-        : rule.defaultRelation;
+        : "anytime";
 
       medicines.push({
         id: `med-demo-${Date.now()}-${i}`,
-        name: rule.name,
-        dose: rule.defaultDose,
-        frequencyCode: freq.code,
+        name: spokenName,
+        dose: strength,
+        frequencyCode: frequencySpoken ? freq.code : "",
         timing: {
-          morning: freq.morning,
-          afternoon: freq.afternoon,
-          night: freq.night,
+          morning: frequencySpoken ? freq.morning : false,
+          afternoon: frequencySpoken ? freq.afternoon : false,
+          night: frequencySpoken ? freq.night : false,
           relation,
         },
-        duration: durMatch ? durMatch[1] : rule.defaultDuration,
-        instructions: rule.defaultInstr,
-        lowConfidence: !durMatch,
+        duration,
+        instructions: "",
+        lowConfidence: !duration || !strength,
       });
 
-      if (!durMatch) {
+      if (!duration) {
         lowConfidenceFields.push(`medicines[${medicines.length - 1}].duration`);
+      }
+      if (!strength) {
+        lowConfidenceFields.push(`medicines[${medicines.length - 1}].dose`);
       }
     }
   });
@@ -1381,43 +1395,38 @@ function parseDemoDictation(
         Math.min(raw.length, m.index + 110)
       );
       const freq = parseFrequencyCode(windowText);
+      const frequencySpoken = /\b[01]-[01]-[01]\b|sos|\bbd\b|\btds\b|twice|thrice|bedtime/i.test(
+        windowText
+      );
       const durMatch = windowText.match(/(\d+\s*(?:days?|din|weeks?|months?))/i);
+      const strength = windowText.match(/\d+(?:\.\d+)?\s*(?:mg|mcg|ml|%|g)\b/i)?.[0] || "";
       medicines.push({
         id: `med-gen-${Date.now()}-${medicines.length}`,
         name: fullName,
-        dose: "1 unit",
-        frequencyCode: freq.code,
+        dose: strength,
+        frequencyCode: frequencySpoken ? freq.code : "",
         timing: {
-          morning: freq.morning,
-          afternoon: freq.afternoon,
-          night: freq.night,
-          relation: /before|empty/i.test(windowText) ? "before_food" : "after_food",
+          morning: frequencySpoken ? freq.morning : false,
+          afternoon: frequencySpoken ? freq.afternoon : false,
+          night: frequencySpoken ? freq.night : false,
+          relation: /before|empty/i.test(windowText)
+            ? "before_food"
+            : /after/i.test(windowText)
+            ? "after_food"
+            : "anytime",
         },
         duration: durMatch ? durMatch[1] : "",
-        instructions: "Follow prescribed timing",
-        lowConfidence: !durMatch,
+        instructions: "",
+        lowConfidence: !durMatch || !strength,
       });
     }
   }
 
-  if (medicines.length === 0 && !/no (?:new )?medicines|nil medications/i.test(raw)) {
-    medicines.push({
-      id: `med-demo-${Date.now()}-0`,
-      name: "Review prescribed medication from dictation",
-      dose: "As directed",
-      frequencyCode: "1-0-1",
-      timing: { morning: true, afternoon: false, night: true, relation: "after_food" },
-      duration: "5 days",
-      instructions: raw.slice(0, 100),
-      lowConfidence: true,
-    });
-    lowConfidenceFields.push("medicines[0].name", "medicines[0].dose");
-  }
-
   // Context-aware clinical extraction across ailments
-  let chiefComplaint = `${patient.visitType === "teleconsult" ? "Tele-consult" : "OPD"} follow-up review`;
-  let diagnosis = "Clinical review — verify impression";
-  let followUpDate = "Review in 5–7 days";
+  const firstSentence = raw.split(/[.।]/)[0]?.trim() || "";
+  let chiefComplaint = firstSentence;
+  let diagnosis = "";
+  let followUpDate = "";
 
   if (/appendic|emergency theatre|nil by mouth/.test(lower)) {
     chiefComplaint =
@@ -1520,12 +1529,36 @@ function parseDemoDictation(
     testsOrdered.push("CBC if fever persists beyond Day 3");
     redFlags.push("Fever > 103°F, breathlessness, confusion, or chest tightness");
   } else {
-    chiefComplaint = raw.split(/[.।]/)[0]?.trim() || chiefComplaint;
-    diagnosis = raw.split(/[.।]/)[0]?.trim() || "General Clinical Consultation";
+    chiefComplaint = firstSentence || chiefComplaint;
+    diagnosis = "";
     lowConfidenceFields.push("diagnosis");
-    nextSteps.push("Follow prescribed medication schedule and hydration");
-    redFlags.push("High fever, breathing difficulty, or worsening symptoms");
   }
+
+  const mentioned = (phrase: string) => {
+    const numbers = phrase.match(/\d+(?:[.,]\d+)?/g) || [];
+    if (numbers.some((n) => !raw.includes(n.replace(",", "")))) return false;
+    const tokens = phrase.toLowerCase().match(/[a-z]{5,}/g) || [];
+    if (tokens.length === 0) return numbers.length > 0 || phrase.length === 0;
+    return tokens.some((token) => lower.includes(token));
+  };
+  if (chiefComplaint && !mentioned(chiefComplaint) && chiefComplaint !== firstSentence) {
+    chiefComplaint = firstSentence;
+    lowConfidenceFields.push("chiefComplaint");
+  }
+  if (diagnosis && !mentioned(diagnosis)) {
+    diagnosis = "";
+    lowConfidenceFields.push("diagnosis");
+  }
+  if (followUpDate && !mentioned(followUpDate)) followUpDate = "";
+  const spokenSteps = nextSteps.filter(mentioned);
+  const spokenFlags = redFlags.filter(mentioned);
+  const spokenTests = testsOrdered.filter(mentioned);
+  nextSteps.length = 0;
+  nextSteps.push(...spokenSteps);
+  redFlags.length = 0;
+  redFlags.push(...spokenFlags);
+  testsOrdered.length = 0;
+  testsOrdered.push(...spokenTests);
 
   const resolvedFollowUp = resolveSpokenFollowUp(
     preserveFollowUpTime(followUpDate, raw),
