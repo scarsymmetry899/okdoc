@@ -265,6 +265,12 @@ export function AttachmentPreviewModal({
             />
           )}
 
+          {attachment.attribution && (
+            <p className="w-full text-xs text-slate-500 dark:text-slate-400">
+              Image credit: {attachment.attribution}. The Setu Imaging caption is an example overlay.
+            </p>
+          )}
+
           {attachment.parsed && onSaveParsed && (
             <ParseEditor
               key={`${attachment.id}-${attachment.parsed.confirmed}-${attachment.parsed.actionDone}-${attachment.parsed.summary}`}

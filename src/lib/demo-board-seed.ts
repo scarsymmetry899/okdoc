@@ -442,7 +442,7 @@ export function createDemoBoardCases(now = Date.now()): PatientCase[] {
   );
 
   const nandiniRaw =
-    "OPD note. Nandini Joshi, 38 female, fell on an outstretched right hand this morning. Tender distal radius, plaster applied. Right wrist X-ray shows an extra-articular distal radius fracture. Tab. Ibuprofen 400 mg 1-0-1 after food for 5 days and Tab. Pantoprazole 40 mg 1-0-0 for 5 days. Plaster check in 1 week. Red flags: numb fingers, increasing swelling, or plaster too tight.";
+    "OPD note. Nandini Joshi, 38 female, fell on an outstretched left hand this morning. Tender distal radius, plaster applied. Left wrist X-ray shows an extra-articular distal radius fracture with dorsal tilt and an ulnar styloid fracture. Tab. Ibuprofen 400 mg 1-0-1 after food for 5 days and Tab. Pantoprazole 40 mg 1-0-0 for 5 days. Plaster check in 1 week. Red flags: numb fingers, increasing swelling, or plaster too tight.";
   const nandini: PatientCase = {
     id: "case-demo-nandini",
     shareToken: "nandini-joshi-demo-8c1a",
@@ -459,12 +459,12 @@ export function createDemoBoardCases(now = Date.now()): PatientCase[] {
     status: "sent",
     demoExample: true,
     lastActivityAt: hoursAgo(7),
-    lastPreview: "Example · Right wrist fracture, plaster applied",
+    lastPreview: "Example · Left wrist fracture, plaster applied",
     sampleDictations: [{ label: "Wrist fracture OPD", text: nandiniRaw }],
     patientBrief: {
       vitalsSummary: "BP 118/74 mmHg · Temp 98.4°F · SpO2 99%",
       allergies: "No known drug allergies (NKDA)",
-      chiefComplaintBrief: "Example · fall on outstretched right hand",
+      chiefComplaintBrief: "Example · fall on outstretched left hand",
       updatedAt: hoursAgo(7),
     },
     consultationSessions: [],

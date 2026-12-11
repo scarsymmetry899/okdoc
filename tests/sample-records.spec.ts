@@ -69,9 +69,21 @@ test("example documents open, parse, and can be confirmed", async ({ page }) => 
   await page.getByRole("button", { name: /Chest X-ray PA/i }).click();
   const film = page.getByRole("dialog", { name: /Chest X-ray PA/i });
   await expect(film.getByText(/lungs are clear|Lung fields are clear/i).first()).toBeVisible();
+  await expect(film.getByText(/cardiac silhouette is not enlarged/i).first()).toBeVisible();
+  await expect(film.getByText(/Mikael Häggström, CC0/i).first()).toBeVisible();
   await expect(film.getByText("AI extracted").first()).toBeVisible();
   await film.getByRole("img").scrollIntoViewIfNeeded();
-  await page.screenshot({ path: `${ARTIFACTS}/viewer-xray.png` });
+  await film.screenshot({ path: `${ARTIFACTS}/viewer-xray.png` });
+  await film.getByRole("button", { name: "Close preview" }).click();
+
+  await page.getByRole("button", { name: /Nandini Joshi/ }).first().click();
+  await page.getByRole("button", { name: /Left wrist X-ray/i }).click();
+  const wrist = page.getByRole("dialog", { name: /Left wrist X-ray/i });
+  await expect(wrist.getByText(/ulnar styloid/i).first()).toBeVisible();
+  await expect(wrist.getByText(/Lucien Monfils, CC BY-SA 4\.0/i).first()).toBeVisible();
+  await expect(wrist.getByText("AI extracted").first()).toBeVisible();
+  await wrist.getByRole("img").scrollIntoViewIfNeeded();
+  await wrist.screenshot({ path: `${ARTIFACTS}/viewer-xray-wrist.png` });
 
   const silent = await page.request.post("/api/analyze-report", {
     data: {

@@ -191,6 +191,8 @@ export interface PatientAttachment {
   demoExample?: boolean;
   labValues?: LabValue[];
   parsed?: DocumentParse;
+  /** Shown under the image when the source licence asks for credit. */
+  attribution?: string;
 }
 
 export interface PatientMessage {

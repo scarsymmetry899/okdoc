@@ -22,6 +22,7 @@ interface ManifestItem {
   testCategory: TestCategory;
   documentKind: ClinicalDocumentKind;
   plainText: string;
+  attribution?: string;
 }
 
 let cache: { patientId: string; attachment: PatientAttachment }[] | null = null;
@@ -59,6 +60,7 @@ export function loadSampleAttachments(): { patientId: string; attachment: Patien
         aiInsights: parsed.summary,
         documentKind: item.documentKind,
         demoExample: item.patientId.startsWith("case-demo-"),
+        attribution: item.attribution,
         parsed,
       },
     };

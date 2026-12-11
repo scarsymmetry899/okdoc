@@ -10,10 +10,9 @@ reads that chunk when Gemini vision is unavailable.
 from __future__ import annotations
 
 import json
-import random
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 from PIL.PngImagePlugin import PngInfo
 
 ROOT = Path(__file__).resolve().parents[1] / "sample-records"
@@ -179,101 +178,29 @@ def prose_page(kind_title: str, patient: str, meta: str, paragraphs: list[str], 
     return img
 
 
-def chest_film(impression: str) -> Image.Image:
-    w, h = 860, 1040
-    rnd = random.Random(11)
-    img = Image.new("L", (w, h), 16)
-    px = img.load()
-    for y in range(h):
-        for x in range(w):
-            dx = (x - w / 2) / (w / 2)
-            dy = (y - h / 2) / (h / 2)
-            vig = int(28 * (1 - min(1, (dx * dx + dy * dy) * 0.85)))
-            px[x, y] = 10 + vig + rnd.randint(0, 18)
-    base = img.filter(ImageFilter.GaussianBlur(1.2))
-    overlay = Image.new("L", (w, h), 0)
-    d = ImageDraw.Draw(overlay)
-    # Lung fields
-    d.ellipse((120, 180, 400, 760), fill=34)
-    d.ellipse((460, 180, 740, 760), fill=34)
-    # Heart (viewer left)
-    d.ellipse((300, 430, 560, 760), fill=58)
-    # Spine
-    d.rectangle((400, 150, 460, 860), fill=78)
-    # Clavicles
-    d.arc((80, 120, 420, 280), 200, 350, fill=150, width=14)
-    d.arc((440, 120, 780, 280), 190, 340, fill=150, width=14)
-    # Ribs
-    for i, top in enumerate(range(220, 700, 58)):
-        shade = 132 - i * 4
-        d.arc((90, top, 430, top + 120), 200, 350, fill=shade, width=7)
-        d.arc((430, top, 770, top + 120), 190, 340, fill=shade, width=7)
-    # Diaphragm
-    d.arc((100, 680, 430, 900), 10, 170, fill=120, width=10)
-    d.arc((430, 700, 780, 930), 10, 170, fill=120, width=10)
-    d.text((70, 200), "R", font=font(28, True), fill=200)
-    film = Image.composite(overlay, base, overlay.point(lambda p: 255 if p else 0))
-    film = ImageEnhance.Contrast(film).enhance(1.15)
-    rgb = Image.merge("RGB", (film, film, film))
-    frame = Image.new("RGB", (w, h + 150), (10, 12, 16))
-    frame.paste(rgb, (0, 0))
-    d2 = ImageDraw.Draw(frame)
-    d2.rectangle((0, 0, w, 36), fill=(185, 28, 28))
-    d2.text((16, 8), MARK, font=font(16, True), fill=(255, 255, 255))
-    d2.text((24, h + 16), "Setu Imaging · Chest PA · synthetic example, not a patient radiograph", font=font(16, True), fill=(226, 232, 240))
-    d2.text((24, h + 48), impression, font=font(15), fill=(203, 213, 225))
-    d2.text((24, h + 96), RADIO, font=font(13), fill=(148, 163, 184))
-    return frame
-
-
-def wrist_film(impression: str) -> Image.Image:
-    w, h = 860, 1040
-    rnd = random.Random(19)
-    img = Image.new("L", (w, h), 14)
-    px = img.load()
-    for y in range(0, h, 2):
-        for x in range(0, w, 2):
-            n = 12 + rnd.randint(0, 20)
-            px[x, y] = n
-            if x + 1 < w:
-                px[x + 1, y] = n
-            if y + 1 < h:
-                px[x, y + 1] = n
-                if x + 1 < w:
-                    px[x + 1, y + 1] = n
-    img = img.filter(ImageFilter.GaussianBlur(0.8))
-    overlay = Image.new("L", (w, h), 0)
-    d = ImageDraw.Draw(overlay)
-    # Radius and ulna
-    d.polygon([(300, 40), (390, 40), (430, 620), (250, 640)], fill=168)
-    d.polygon([(470, 40), (540, 50), (520, 600), (450, 620)], fill=150)
-    # Fracture lucency across distal radius
-    d.line((270, 560, 360, 500, 430, 545), fill=40, width=6)
-    d.line((280, 575, 410, 530), fill=30, width=3)
-    # Carpals
-    for cx, cy, r in (
-        (340, 700, 28),
-        (400, 690, 24),
-        (460, 720, 26),
-        (370, 760, 22),
-        (440, 770, 24),
-        (400, 820, 20),
-    ):
-        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=158)
-    # Metacarpals
-    for i, x0 in enumerate(range(250, 620, 70)):
-        d.polygon([(x0, 860), (x0 + 28, 860), (x0 + 18, 1000), (x0 - 8, 1000)], fill=150)
-    d.text((70, 80), "R", font=font(28, True), fill=210)
-    film = Image.composite(overlay, img, overlay.point(lambda p: 255 if p else 0))
-    rgb = Image.merge("RGB", (film, film, film))
-    frame = Image.new("RGB", (w, h + 160), (10, 12, 16))
-    frame.paste(rgb, (0, 0))
-    d2 = ImageDraw.Draw(frame)
-    d2.rectangle((0, 0, w, 36), fill=(185, 28, 28))
-    d2.text((16, 8), MARK, font=font(16, True), fill=(255, 255, 255))
-    d2.text((24, h + 16), "Setu Imaging · Right wrist AP · synthetic example", font=font(16, True), fill=(226, 232, 240))
-    d2.text((24, h + 48), impression, font=font(15), fill=(203, 213, 225))
-    d2.text((24, h + 100), RADIO, font=font(13), fill=(148, 163, 184))
+def frame_licensed_film(source_name: str, caption: list[str]) -> Image.Image:
+    """Place a downloaded radiograph under the example banner and Setu caption."""
+    src = Image.open(ROOT / "sources" / source_name).convert("RGB")
+    frame_w = 900
+    film_h = 980
+    caption_h = 36 + 22 * len(caption) + 28
+    fitted = src.copy()
+    fitted.thumbnail((frame_w - 24, film_h - 48), Image.Resampling.LANCZOS)
+    frame = Image.new("RGB", (frame_w, film_h + caption_h), (10, 12, 16))
+    x = (frame_w - fitted.width) // 2
+    y = 44 + (film_h - 48 - fitted.height) // 2
+    frame.paste(fitted, (x, y))
+    draw = ImageDraw.Draw(frame)
+    draw.rectangle((0, 0, frame_w, 36), fill=(185, 28, 28))
+    draw.text((16, 8), MARK, font=font(16, True), fill=(255, 255, 255))
+    text_y = film_h + 12
+    for i, line in enumerate(caption):
+        draw.text(
+            (24, text_y + i * 22),
+            line,
+            font=font(15, True) if i == 0 else font(13),
+            fill=(226, 232, 240) if i == 0 else (203, 213, 225),
+        )
     return frame
 
 
@@ -555,7 +482,7 @@ MEDICINE: Cap. B-complex | 1 capsule | 1-0-0 after breakfast | 15 days | Rs 64
         "4 Dec 2026",
         "Fatima Khan",
         """
-IMPRESSION: Chest PA view. Lung fields are clear. No focal consolidation. No pleural effusion. Heart size is normal.
+IMPRESSION: Chest PA view. The lungs are clear, with no focal consolidation and no pleural effusion. The cardiac silhouette is not enlarged.
 FOLLOW-UP: Repeat the film only if breathlessness returns.
 """,
         "Chest X-ray is clear. No acute action.",
@@ -569,8 +496,17 @@ FOLLOW-UP: Repeat the film only if breathlessness returns.
             "kind": "lab_pdf",
             "testCategory": "imaging_xray",
             "documentKind": "imaging_note",
+            "attribution": "Mikael Häggström, CC0, via Wikimedia Commons",
         },
-        chest_film("Impression: lungs clear, no consolidation, no pleural effusion."),
+        frame_licensed_film(
+            "normal-chest-pa-haggstrom.jpg",
+            [
+                "Setu Imaging · Chest PA · example copy of an openly licensed film",
+                "Impression: lungs clear, no focal consolidation, no pleural effusion. Heart size is normal.",
+                "Mikael Häggström, CC0, via Wikimedia Commons",
+                RADIO,
+            ],
+        ),
         fatima_plain,
     )
 
@@ -828,22 +764,31 @@ IMPRESSION: Blood counts are within the expected adult range.
         "9 Dec 2026",
         "Nandini Joshi",
         """
-IMPRESSION: Right wrist AP. Extra-articular fracture of the distal radius with mild dorsal tilt. Ulna is intact. Carpal bones are aligned.
+IMPRESSION: Left wrist, AP and lateral. Extra-articular fracture of the distal radius with dorsal tilt, and a fracture of the ulnar styloid. The carpal rows remain aligned.
 FOLLOW-UP: Plaster check and repeat film in 1 week.
 """,
-        "Distal radius fracture. Orthopaedic review and plaster check in 1 week.",
+        "Distal radius fracture of the left wrist. Orthopaedic review and plaster check in 1 week.",
     )
     add(
         {
             "id": "att-demo-nandini-wrist",
             "patientId": "case-demo-nandini",
             "file": "nandini-wrist.png",
-            "title": "Right wrist X-ray · distal radius fracture",
+            "title": "Left wrist X-ray · distal radius fracture",
             "kind": "lab_pdf",
             "testCategory": "imaging_xray",
             "documentKind": "imaging_note",
+            "attribution": "Lucien Monfils, CC BY-SA 4.0, via Wikimedia Commons",
         },
-        wrist_film("Impression: extra-articular distal radius fracture, mild dorsal tilt."),
+        frame_licensed_film(
+            "colles-fracture-monfils.jpg",
+            [
+                "Setu Imaging · Left wrist · example copy of an openly licensed film",
+                "Impression: distal radius fracture with dorsal tilt, plus an ulnar styloid fracture.",
+                "Lucien Monfils, CC BY-SA 4.0, via Wikimedia Commons",
+                RADIO,
+            ],
+        ),
         nandini_film,
     )
 
@@ -855,7 +800,7 @@ FOLLOW-UP: Plaster check and repeat film in 1 week.
 MEDICINE: Tab. Ibuprofen 400 mg | 1 tablet | 1-0-1 after food | 5 days | Rs 42
 MEDICINE: Tab. Pantoprazole 40 mg | 1 tablet | 1-0-0 before breakfast | 5 days | Rs 48
 FOLLOW-UP: Plaster check in 1 week
-IMPRESSION: Closed distal radius fracture, plaster applied.
+IMPRESSION: Closed fracture of the left distal radius, plaster applied.
 """,
         "Pain tablets after food for 5 days. Keep the plaster dry. Review in 1 week.",
     )

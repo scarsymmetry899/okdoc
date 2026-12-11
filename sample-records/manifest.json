@@ -87,7 +87,8 @@
     "kind": "lab_pdf",
     "testCategory": "imaging_xray",
     "documentKind": "imaging_note",
-    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: X-ray\nDATE: 4 Dec 2026\nPATIENT: Fatima Khan\nIMPRESSION: Chest PA view. Lung fields are clear. No focal consolidation. No pleural effusion. Heart size is normal.\nFOLLOW-UP: Repeat the film only if breathlessness returns.\nACTION: Chest X-ray is clear. No acute action.\n"
+    "attribution": "Mikael H\u00e4ggstr\u00f6m, CC0, via Wikimedia Commons",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: X-ray\nDATE: 4 Dec 2026\nPATIENT: Fatima Khan\nIMPRESSION: Chest PA view. The lungs are clear, with no focal consolidation and no pleural effusion. The cardiac silhouette is not enlarged.\nFOLLOW-UP: Repeat the film only if breathlessness returns.\nACTION: Chest X-ray is clear. No acute action.\n"
   },
   {
     "id": "att-demo-harish-lipid",
@@ -173,11 +174,12 @@
     "id": "att-demo-nandini-wrist",
     "patientId": "case-demo-nandini",
     "file": "nandini-wrist.png",
-    "title": "Right wrist X-ray \u00b7 distal radius fracture",
+    "title": "Left wrist X-ray \u00b7 distal radius fracture",
     "kind": "lab_pdf",
     "testCategory": "imaging_xray",
     "documentKind": "imaging_note",
-    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: X-ray\nDATE: 9 Dec 2026\nPATIENT: Nandini Joshi\nIMPRESSION: Right wrist AP. Extra-articular fracture of the distal radius with mild dorsal tilt. Ulna is intact. Carpal bones are aligned.\nFOLLOW-UP: Plaster check and repeat film in 1 week.\nACTION: Distal radius fracture. Orthopaedic review and plaster check in 1 week.\n"
+    "attribution": "Lucien Monfils, CC BY-SA 4.0, via Wikimedia Commons",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: X-ray\nDATE: 9 Dec 2026\nPATIENT: Nandini Joshi\nIMPRESSION: Left wrist, AP and lateral. Extra-articular fracture of the distal radius with dorsal tilt, and a fracture of the ulnar styloid. The carpal rows remain aligned.\nFOLLOW-UP: Plaster check and repeat film in 1 week.\nACTION: Distal radius fracture of the left wrist. Orthopaedic review and plaster check in 1 week.\n"
   },
   {
     "id": "att-demo-nandini-rx",
@@ -187,7 +189,7 @@
     "kind": "prescription",
     "testCategory": "prescription",
     "documentKind": "prescription",
-    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Prescription\nDATE: 9 Dec 2026\nPATIENT: Nandini Joshi\nMEDICINE: Tab. Ibuprofen 400 mg | 1 tablet | 1-0-1 after food | 5 days | Rs 42\nMEDICINE: Tab. Pantoprazole 40 mg | 1 tablet | 1-0-0 before breakfast | 5 days | Rs 48\nFOLLOW-UP: Plaster check in 1 week\nIMPRESSION: Closed distal radius fracture, plaster applied.\nACTION: Pain tablets after food for 5 days. Keep the plaster dry. Review in 1 week.\n"
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Prescription\nDATE: 9 Dec 2026\nPATIENT: Nandini Joshi\nMEDICINE: Tab. Ibuprofen 400 mg | 1 tablet | 1-0-1 after food | 5 days | Rs 42\nMEDICINE: Tab. Pantoprazole 40 mg | 1 tablet | 1-0-0 before breakfast | 5 days | Rs 48\nFOLLOW-UP: Plaster check in 1 week\nIMPRESSION: Closed fracture of the left distal radius, plaster applied.\nACTION: Pain tablets after food for 5 days. Keep the plaster dry. Review in 1 week.\n"
   },
   {
     "id": "att-demo-nandini-bill",
