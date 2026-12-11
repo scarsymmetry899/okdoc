@@ -26,6 +26,7 @@ import {
 import {
   CaseInboxStatus,
   ConsultationSessionRecord,
+  DocumentParse,
   PatientAttachment,
   PatientCase,
   PatientPreConsultBrief,
@@ -517,6 +518,39 @@ export function DoctorInbox({
 
   const notices = surgeryNotices(cases);
 
+  const handleSaveParsed = async (
+    caseId: string,
+    attachmentId: string,
+    parsed: DocumentParse
+  ) => {
+    const res = await fetch(`/api/cases/${caseId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "save_parsed_document",
+        attachmentId,
+        parsed,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not save the parsed document");
+    updateCaseInState(data.patientCase);
+  };
+
+  const handleToggleParsedAction = async (caseId: string, attachmentId: string) => {
+    const res = await fetch(`/api/cases/${caseId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "toggle_parsed_action",
+        attachmentId,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not update the action");
+    updateCaseInState(data.patientCase);
+  };
+
   const handleToggleActionItem = async (caseId: string, actionItemId: string) => {
     setCases((prev) =>
       prev.map((patientCase) =>
@@ -758,7 +792,13 @@ export function DoctorInbox({
       </div>
 
       {studioView === "board" ? (
-        <ClinicalBoard cases={cases} onOpenCase={openCaseById} />
+        <ClinicalBoard
+          cases={cases}
+          onOpenCase={openCaseById}
+          onToggleParseAction={(caseId, attachmentId) =>
+            handleToggleParsedAction(caseId, attachmentId)
+          }
+        />
       ) : (
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
         {/* Left Pane: Patient Queue */}
@@ -1035,6 +1075,12 @@ export function DoctorInbox({
               }
               onScheduleSurgery={(surgery) =>
                 handleScheduleSurgery(selectedCase.id, surgery)
+              }
+              onSaveParsed={(attachmentId, parsed) =>
+                handleSaveParsed(selectedCase.id, attachmentId, parsed)
+              }
+              onToggleParsedAction={(attachmentId) =>
+                handleToggleParsedAction(selectedCase.id, attachmentId)
               }
             />
           ) : (

@@ -160,8 +160,11 @@ export const TEST_CATEGORY_META: Record<
   lipid_cardiac: { label: "Lipid / Cardiac", short: "Cardiac" },
   liver_kidney: { label: "Liver / Kidney (LFT/KFT)", short: "LFT / KFT" },
   imaging_xray: { label: "Imaging / X-Ray / Scan", short: "Imaging" },
+  ultrasound: { label: "Ultrasound", short: "Ultrasound" },
+  pharmacy_bill: { label: "Pharmacy bill", short: "Pharmacy bill" },
+  prescription: { label: "Prescription", short: "Prescription" },
   wound_photo: { label: "Wound / Clinical Photo", short: "Clinical Photo" },
-  other: { label: "Other Lab Report", short: "Lab Report" },
+  other: { label: "Other document", short: "Document" },
 };
 
 export const LANG_TAG: Record<Language, string> = {

@@ -9,15 +9,177 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { LabValue, PatientAttachment, TestCategory } from "@/lib/types";
+import { DocumentParse, LabValue, PatientAttachment, TestCategory } from "@/lib/types";
 import { formatTimestamp, TEST_CATEGORY_META } from "@/lib/format-utils";
+
+function ParseSummary({ parsed }: { parsed: DocumentParse }) {
+  return (
+    <div className="w-full rounded-xl bg-white dark:bg-[#101827] ring-1 ring-slate-200 dark:ring-slate-700 p-4 space-y-2">
+      <p className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+        {parsed.documentType}
+        {parsed.documentDate ? ` · ${parsed.documentDate}` : ""}
+      </p>
+      <p className="text-sm text-slate-700 dark:text-slate-200">{parsed.summary}</p>
+      {parsed.actionLine && (
+        <p className="text-sm font-semibold text-amber-900">What needs action: {parsed.actionLine}</p>
+      )}
+    </div>
+  );
+}
+
+function ParseEditor({
+  parsed,
+  onSave,
+}: {
+  parsed: DocumentParse;
+  onSave: (next: DocumentParse) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState(parsed);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const save = async (next: DocumentParse) => {
+    setSaving(true);
+    try {
+      await onSave(next);
+      setDraft(next);
+      setEditing(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="w-full rounded-xl bg-white dark:bg-[#101827] ring-1 ring-slate-200 dark:ring-slate-700 p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+            {draft.documentType}
+            {draft.documentDate ? ` · ${draft.documentDate}` : ""}
+          </p>
+          <p className="text-xs text-slate-500 mt-0.5">{draft.note}</p>
+        </div>
+        <span
+          className={`text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full ${
+            draft.confirmed
+              ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200"
+              : "bg-amber-50 text-amber-950 ring-1 ring-amber-200"
+          }`}
+        >
+          {draft.confirmed
+            ? "Confirmed by doctor"
+            : draft.source === "gemini"
+              ? "AI extracted · Gemini"
+              : "AI extracted"}
+        </span>
+      </div>
+      <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-100">{draft.summary}</p>
+      {draft.actionLine && (
+        <div className="text-sm font-semibold text-amber-900 dark:text-amber-100">
+          What needs action
+          {editing ? (
+            <input
+              aria-label="What needs action"
+              value={draft.actionLine}
+              onChange={(event) => setDraft({ ...draft, actionLine: event.target.value })}
+              className="mt-1 w-full min-h-10 rounded-lg border border-slate-200 px-2 text-sm font-medium text-slate-900"
+            />
+          ) : (
+            <p>{draft.actionDone ? "Done · " : ""}{draft.actionLine}</p>
+          )}
+        </div>
+      )}
+      <ul className="space-y-1.5">
+        {draft.findings.map((finding, index) => (
+          <li
+            key={finding.id}
+            className={`text-sm rounded-lg px-2.5 py-1.5 ${
+              finding.abnormal
+                ? "bg-red-50 text-[#991B1B]"
+                : "bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100"
+            }`}
+          >
+            {editing && finding.kind === "lab" ? (
+              <span className="flex flex-wrap gap-2 items-center">
+                <span className="font-semibold">{finding.label}</span>
+                <input
+                  aria-label={`${finding.label} value`}
+                  value={finding.value}
+                  onChange={(event) => {
+                    const findings = draft.findings.map((item, i) =>
+                      i === index ? { ...item, value: event.target.value } : item
+                    );
+                    setDraft({ ...draft, findings });
+                  }}
+                  className="min-h-9 w-24 rounded border border-slate-200 px-2 text-slate-900"
+                />
+                <span>
+                  {finding.unit} {finding.referenceRange ? `ref ${finding.referenceRange}` : ""}
+                </span>
+              </span>
+            ) : (
+              <>
+                <span className="font-semibold">{finding.label}: </span>
+                {finding.value}
+                {finding.unit ? ` ${finding.unit}` : ""}
+                {finding.referenceRange ? ` · ref ${finding.referenceRange}` : ""}
+                {finding.cost ? ` · ${finding.cost}` : ""}
+                {finding.abnormal ? " · abnormal" : ""}
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setEditing((value) => !value)}
+          className="btn-tactile min-h-10 px-3 rounded-lg border border-slate-200 text-xs font-semibold"
+        >
+          {editing ? "Stop editing" : "Edit findings"}
+        </button>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() =>
+            save({
+              ...draft,
+              confirmed: true,
+              confirmedAt: new Date().toISOString(),
+            })
+          }
+          className="btn-tactile min-h-10 px-3 rounded-lg bg-[#0052CC] text-white text-xs font-semibold disabled:opacity-60"
+        >
+          {saving ? "Saving…" : "Confirm findings"}
+        </button>
+        {draft.actionLine && (
+          <button
+            type="button"
+            onClick={() =>
+              save({
+                ...draft,
+                actionDone: !draft.actionDone,
+                actionCompletedAt: draft.actionDone ? undefined : new Date().toISOString(),
+              })
+            }
+            className="btn-tactile min-h-10 px-3 rounded-lg bg-amber-50 text-amber-950 text-xs font-semibold"
+          >
+            {draft.actionDone ? "Reopen action" : "Mark action done"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function AttachmentPreviewModal({
   attachment,
   onClose,
+  onSaveParsed,
 }: {
   attachment: PatientAttachment | null;
   onClose: () => void;
+  onSaveParsed?: (attachmentId: string, parsed: DocumentParse) => Promise<void>;
 }) {
   useEffect(() => {
     if (!attachment) return;
@@ -102,6 +264,18 @@ export function AttachmentPreviewModal({
               className="max-h-[60vh] w-auto rounded-xl ring-1 ring-black/10 dark:ring-white/10 shadow-card object-contain bg-white"
             />
           )}
+
+          {attachment.parsed && onSaveParsed && (
+            <ParseEditor
+              key={`${attachment.id}-${attachment.parsed.confirmed}-${attachment.parsed.actionDone}-${attachment.parsed.summary}`}
+              parsed={attachment.parsed}
+              onSave={(next) => onSaveParsed(attachment.id, next)}
+            />
+          )}
+          {attachment.parsed && !onSaveParsed && (
+            <ParseSummary parsed={attachment.parsed} />
+          )}
+
 
           {attachment.aiInsights && (
             <div className="w-full rounded-xl bg-[#F4F8FF] dark:bg-blue-950/35 ring-1 ring-[#0052CC]/25 p-4 space-y-1.5">
@@ -327,6 +501,7 @@ export function UploadAttachmentModal({
       let highlights: string[] | undefined;
       let aiInsights: string | undefined;
       let finalCategory: TestCategory = testCategory;
+      let parsed: DocumentParse | undefined;
 
       if (uploadedBy !== "patient") {
         try {
@@ -351,6 +526,7 @@ export function UploadAttachmentModal({
               highlights = analysis.highlights;
             if (analysis.aiInsights) aiInsights = analysis.aiInsights;
             if (analysis.testCategory) finalCategory = analysis.testCategory;
+            if (analysis.parsed) parsed = analysis.parsed as DocumentParse;
           }
         } catch {
           // fallback cleanly without blocking attachment save
@@ -371,6 +547,7 @@ export function UploadAttachmentModal({
         summaryTag,
         highlights,
         aiInsights,
+        parsed,
       };
 
       await onUpload(attachment);

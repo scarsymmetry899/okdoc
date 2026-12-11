@@ -7,12 +7,59 @@ import { deleteCaseById, getCaseById, saveCase } from "@/lib/store";
 import {
   ConsultationSessionRecord,
   DispatchRecord,
+  DocumentParse,
+  ParsedFinding,
   PatientAttachment,
   PatientCase,
   PatientMessage,
   PatientPreConsultBrief,
   VisitNote,
 } from "@/lib/types";
+
+function sanitizeDocumentParse(
+  input: DocumentParse,
+  previous: DocumentParse,
+  now: string
+): DocumentParse {
+  const findings: ParsedFinding[] = Array.isArray(input.findings)
+    ? input.findings.slice(0, 24).map((item, index) => ({
+        id: String(item.id || `find-${index + 1}`).slice(0, 40),
+        kind:
+          item.kind === "lab" ||
+          item.kind === "medicine" ||
+          item.kind === "impression" ||
+          item.kind === "follow_up"
+            ? item.kind
+            : "impression",
+        label: String(item.label || "").slice(0, 120),
+        value: String(item.value || "").slice(0, 240),
+        unit: item.unit ? String(item.unit).slice(0, 24) : undefined,
+        referenceRange: item.referenceRange
+          ? String(item.referenceRange).slice(0, 40)
+          : undefined,
+        abnormal: Boolean(item.abnormal),
+        dose: item.dose ? String(item.dose).slice(0, 80) : undefined,
+        frequency: item.frequency ? String(item.frequency).slice(0, 40) : undefined,
+        duration: item.duration ? String(item.duration).slice(0, 40) : undefined,
+        cost: item.cost ? String(item.cost).slice(0, 24) : undefined,
+      }))
+    : previous.findings;
+
+  const confirmed = Boolean(input.confirmed);
+  return {
+    documentType: String(input.documentType || previous.documentType).slice(0, 80),
+    documentDate: String(input.documentDate || previous.documentDate).slice(0, 40),
+    summary: String(input.summary || previous.summary).slice(0, 800),
+    findings,
+    actionLine: String(input.actionLine ?? previous.actionLine).slice(0, 280),
+    actionDone: Boolean(input.actionDone),
+    actionCompletedAt: input.actionDone ? input.actionCompletedAt || now : undefined,
+    source: previous.source,
+    confirmed,
+    confirmedAt: confirmed ? input.confirmedAt || now : undefined,
+    note: previous.note,
+  };
+}
 
 export async function GET(
   req: NextRequest,
@@ -196,6 +243,34 @@ export async function PATCH(
         lastPreview: session?.transcript
           ? `Recorded consult (${session.durationSec || 0}s): ${session.transcript.slice(0, 90)}`
           : `Updated patient brief & vitals`,
+      };
+    } else if (body.action === "toggle_parsed_action" && body.attachmentId) {
+      const attachmentId = String(body.attachmentId);
+      updated = {
+        ...updated,
+        attachments: updated.attachments.map((att) => {
+          if (att.id !== attachmentId || !att.parsed) return att;
+          const done = !att.parsed.actionDone;
+          return {
+            ...att,
+            parsed: {
+              ...att.parsed,
+              actionDone: done,
+              actionCompletedAt: done ? now : undefined,
+            },
+          };
+        }),
+        lastActivityAt: now,
+      };
+    } else if (body.action === "save_parsed_document" && body.attachmentId && body.parsed) {
+      const attachmentId = String(body.attachmentId);
+      updated = {
+        ...updated,
+        attachments: updated.attachments.map((att) => {
+          if (att.id !== attachmentId || !att.parsed) return att;
+          return { ...att, parsed: sanitizeDocumentParse(body.parsed, att.parsed, now) };
+        }),
+        lastActivityAt: now,
       };
     } else if (body.action === "toggle_action" && body.actionItemId) {
       const actionItemId = String(body.actionItemId);

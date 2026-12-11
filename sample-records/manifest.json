@@ -1,0 +1,212 @@
+[
+  {
+    "id": "att-ramesh-lab",
+    "patientId": "case-ramesh-kumar",
+    "file": "ramesh-hba1c.png",
+    "title": "HbA1c & Glycemic Profile (Nov 2026)",
+    "kind": "lab_pdf",
+    "testCategory": "diabetes_hba1c",
+    "documentKind": "lab_report",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Lab report\nDATE: 27 Nov 2026\nPATIENT: Ramesh Kumar, 54Y / M\nLAB: HbA1c | 8.4 | % | < 7.0 | high\nLAB: Fasting glucose | 164 | mg/dL | 70-100 | high\nLAB: Serum creatinine | 0.98 | mg/dL | 0.7-1.3 | normal\nLAB: LDL cholesterol | 118 | mg/dL | < 100 | high\nIMPRESSION: Glycaemic control is above target. Kidney function is preserved.\nACTION: HbA1c 8.4% is high. Start Metformin as prescribed.\n"
+  },
+  {
+    "id": "att-ramesh-rx",
+    "patientId": "case-ramesh-kumar",
+    "file": "ramesh-rx.png",
+    "title": "Previous prescription \u00b7 27 Nov 2026",
+    "kind": "prescription",
+    "testCategory": "prescription",
+    "documentKind": "prescription",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Prescription\nDATE: 27 Nov 2026\nPATIENT: Ramesh Kumar\nMEDICINE: Tab. Glycomet GP1 (Metformin 500 mg + Glimepiride 1 mg) | 1 tablet | 1-0-1 after food | 30 days | Rs 186\nMEDICINE: Tab. Augmentin 625 mg | 1 tablet | 1-0-1 after food | 5 days | Rs 168\nMEDICINE: Mupirocin 2% ointment | thin layer | 1-0-1 | 7 days | Rs 92\nFOLLOW-UP: Thu, 3 Dec 2026 \u00b7 6:00 PM tele-consult\nIMPRESSION: Diabetic foot ulcer care and glycaemic intensification.\nACTION: Start Metformin combination 1-0-1 as prescribed and complete the antibiotic course.\n"
+  },
+  {
+    "id": "att-ramesh-bill",
+    "patientId": "case-ramesh-kumar",
+    "file": "ramesh-bill.png",
+    "title": "Pharmacy bill \u00b7 Meadow Chemists",
+    "kind": "lab_pdf",
+    "testCategory": "pharmacy_bill",
+    "documentKind": "pharmacy_bill",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Pharmacy bill\nDATE: 27 Nov 2026\nPATIENT: Ramesh Kumar\nMEDICINE: Tab. Glycomet GP1 | 1 tablet | 1-0-1 | 30 days | Rs 186\nMEDICINE: Tab. Augmentin 625 mg | 1 tablet | 1-0-1 | 5 days | Rs 168\nMEDICINE: Mupirocin 2% ointment | thin layer | 1-0-1 | 7 days | Rs 92\nACTION: Bill matches the prescription. Dispense the 30-day glycaemic course.\n"
+  },
+  {
+    "id": "att-lakshmi-lab",
+    "patientId": "case-lakshmi-devi",
+    "file": "lakshmi-thyroid.png",
+    "title": "Thyroid Profile & CBC (28 Nov 2026)",
+    "kind": "lab_pdf",
+    "testCategory": "thyroid",
+    "documentKind": "lab_report",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Lab report\nDATE: 28 Nov 2026\nPATIENT: Lakshmi Devi, 42Y / F\nLAB: TSH | 7.8 | \u00b5IU/mL | 0.4-4.2 | high\nLAB: Free T4 | 1.02 | ng/dL | 0.8-1.8 | normal\nLAB: Haemoglobin | 11.4 | g/dL | 12.0-15.0 | low\nLAB: WBC | 7600 | /\u00b5L | 4000-11000 | normal\nIMPRESSION: TSH is high with a normal Free T4. Haemoglobin is mildly low. White cells are not raised.\nACTION: TSH 7.8. Start Thyronorm 50 mcg as prescribed and repeat TSH in 6 weeks.\n"
+  },
+  {
+    "id": "att-lakshmi-rx",
+    "patientId": "case-lakshmi-devi",
+    "file": "lakshmi-rx.png",
+    "title": "Previous prescription \u00b7 thyroid and cough",
+    "kind": "prescription",
+    "testCategory": "prescription",
+    "documentKind": "prescription",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Prescription\nDATE: 28 Nov 2026\nPATIENT: Lakshmi Devi\nMEDICINE: Tab. Thyronorm 50 mcg | 1 tablet | 1-0-0 empty stomach | 6 weeks | Rs 148\nMEDICINE: Tab. Montair LC | 1 tablet | 0-0-1 after food | 7 days | Rs 112\nFOLLOW-UP: Repeat TSH after 6 weeks, OPD 10:00 AM\nIMPRESSION: Mild hypothyroidism and a dry cough.\nACTION: Start Thyronorm 50 mcg every morning, 45 minutes before tea.\n"
+  },
+  {
+    "id": "att-lakshmi-bill",
+    "patientId": "case-lakshmi-devi",
+    "file": "lakshmi-bill.png",
+    "title": "Pharmacy bill \u00b7 Thyronorm and Montair LC",
+    "kind": "lab_pdf",
+    "testCategory": "pharmacy_bill",
+    "documentKind": "pharmacy_bill",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Pharmacy bill\nDATE: 28 Nov 2026\nPATIENT: Lakshmi Devi\nMEDICINE: Tab. Thyronorm 50 mcg | 1 tablet | 1-0-0 | 6 weeks | Rs 148\nMEDICINE: Tab. Montair LC | 1 tablet | 0-0-1 | 7 days | Rs 112\nACTION: Dispense Thyronorm 50 mcg and the 7-day cough tablet.\n"
+  },
+  {
+    "id": "att-ananya-lab",
+    "patientId": "case-ananya-sharma",
+    "file": "ananya-cbc.png",
+    "title": "Dengue Recovery & Platelet Trend (Day 7)",
+    "kind": "lab_pdf",
+    "testCategory": "blood_cbc",
+    "documentKind": "lab_report",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Lab report\nDATE: 2 Dec 2026\nPATIENT: Ananya Sharma, 29Y / F\nLAB: Platelets day 4 | 82000 | /\u00b5L | 150000-450000 | low\nLAB: Platelets day 7 | 168000 | /\u00b5L | 150000-450000 | normal\nLAB: Hematocrit | 37.4 | % | 36-46 | normal\nLAB: Dengue NS1 | Positive |  | Negative | high\nIMPRESSION: Platelets have recovered from 82,000 to 1,68,000. Hematocrit is stable.\nACTION: Platelets have recovered to 1.68 lakh. Repeat CBC only if fever returns.\n"
+  },
+  {
+    "id": "att-ananya-discharge",
+    "patientId": "case-ananya-sharma",
+    "file": "ananya-discharge.png",
+    "title": "Discharge advice \u00b7 day 7 dengue",
+    "kind": "lab_pdf",
+    "testCategory": "other",
+    "documentKind": "discharge_summary",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Discharge summary\nDATE: 2 Dec 2026\nPATIENT: Ananya Sharma\nIMPRESSION: Day 7 convalescent dengue. Afebrile for 72 hours. Fit for home care.\nFOLLOW-UP: Tele-consult only if needed, within 1 week, 6:00 PM \u2013 7:30 PM\nMEDICINE: Cap. B-complex | 1 capsule | 1-0-0 after breakfast | 15 days | Rs 64\nACTION: Stop paracetamol unless fever returns. Avoid ibuprofen and aspirin.\n"
+  },
+  {
+    "id": "att-demo-fatima-cxr",
+    "patientId": "case-demo-fatima",
+    "file": "fatima-chest-pa.png",
+    "title": "Example \u00b7 Chest X-ray PA view",
+    "kind": "lab_pdf",
+    "testCategory": "imaging_xray",
+    "documentKind": "imaging_note",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: X-ray\nDATE: 4 Dec 2026\nPATIENT: Fatima Khan\nIMPRESSION: Chest PA view. Lung fields are clear. No focal consolidation. No pleural effusion. Heart size is normal.\nFOLLOW-UP: Repeat the film only if breathlessness returns.\nACTION: Chest X-ray is clear. No acute action.\n"
+  },
+  {
+    "id": "att-demo-harish-lipid",
+    "patientId": "case-demo-harish",
+    "file": "harish-lipid.png",
+    "title": "Example \u00b7 Lipid profile",
+    "kind": "lab_pdf",
+    "testCategory": "lipid_cardiac",
+    "documentKind": "lab_report",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Lab report\nDATE: 3 Dec 2026\nPATIENT: Harish Rao, 67Y / M\nLAB: LDL cholesterol | 162 | mg/dL | < 100 | high\nLAB: HDL cholesterol | 42 | mg/dL | > 40 | normal\nLAB: Triglycerides | 168 | mg/dL | < 150 | high\nIMPRESSION: LDL is high. Home blood pressure has been 148/92.\nACTION: LDL 162 mg/dL. Start Telma 40 mg each morning and repeat lipids in 6 weeks.\n"
+  },
+  {
+    "id": "att-demo-harish-rx",
+    "patientId": "case-demo-harish",
+    "file": "harish-rx.png",
+    "title": "Previous prescription \u00b7 Telma 40 mg",
+    "kind": "prescription",
+    "testCategory": "prescription",
+    "documentKind": "prescription",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Prescription\nDATE: 3 Dec 2026\nPATIENT: Harish Rao\nMEDICINE: Tab. Telma 40 mg | 1 tablet | 1-0-0 in the morning | 30 days | Rs 215\nFOLLOW-UP: Repeat lipid profile in 6 weeks\nIMPRESSION: Essential hypertension with high LDL.\nACTION: Start Telma 40 mg every morning. Less salt. Walk daily.\n"
+  },
+  {
+    "id": "att-demo-harish-bill",
+    "patientId": "case-demo-harish",
+    "file": "harish-bill.png",
+    "title": "Pharmacy bill \u00b7 Telma 40 mg",
+    "kind": "lab_pdf",
+    "testCategory": "pharmacy_bill",
+    "documentKind": "pharmacy_bill",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Pharmacy bill\nDATE: 3 Dec 2026\nPATIENT: Harish Rao\nMEDICINE: Tab. Telma 40 mg | 1 tablet | 1-0-0 | 30 days | Rs 215\nACTION: Dispense Telma 40 mg, 30 tablets, Rs 215.\n"
+  },
+  {
+    "id": "att-demo-suresh-lft",
+    "patientId": "case-demo-suresh",
+    "file": "suresh-lft.png",
+    "title": "Example \u00b7 Liver function test, post-cholecystectomy",
+    "kind": "lab_pdf",
+    "testCategory": "liver_kidney",
+    "documentKind": "lab_report",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Lab report\nDATE: 8 Dec 2026\nPATIENT: Suresh Patel, 62Y / M\nLAB: Total bilirubin | 0.8 | mg/dL | 0.2-1.2 | normal\nLAB: SGOT / AST | 32 | U/L | < 40 | normal\nLAB: SGPT / ALT | 28 | U/L | < 41 | normal\nIMPRESSION: Liver tests are within range on day 2 after laparoscopic cholecystectomy.\nACTION: Liver tests are normal. Fit to go home if the wound stays dry.\n"
+  },
+  {
+    "id": "att-demo-suresh-discharge",
+    "patientId": "case-demo-suresh",
+    "file": "suresh-discharge.png",
+    "title": "Discharge summary \u00b7 laparoscopic cholecystectomy",
+    "kind": "lab_pdf",
+    "testCategory": "other",
+    "documentKind": "discharge_summary",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Discharge summary\nDATE: 8 Dec 2026\nPATIENT: Suresh Patel\nIMPRESSION: Day 2 after laparoscopic cholecystectomy. Afebrile, walking, wound dry. Fit for discharge.\nMEDICINE: Tab. Pantoprazole 40 mg | 1 tablet | 1-0-0 before breakfast | 14 days | Rs 86\nFOLLOW-UP: OPD review in 7 days, 10:00 AM\nACTION: Discharge home. Pantoprazole 40 mg each morning for 14 days. Review in 7 days.\n"
+  },
+  {
+    "id": "att-demo-suresh-bill",
+    "patientId": "case-demo-suresh",
+    "file": "suresh-bill.png",
+    "title": "Pharmacy bill \u00b7 Pantoprazole",
+    "kind": "lab_pdf",
+    "testCategory": "pharmacy_bill",
+    "documentKind": "pharmacy_bill",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Pharmacy bill\nDATE: 8 Dec 2026\nPATIENT: Suresh Patel\nMEDICINE: Tab. Pantoprazole 40 mg | 1 tablet | 1-0-0 | 14 days | Rs 86\nACTION: Dispense Pantoprazole 40 mg for 14 days, Rs 86.\n"
+  },
+  {
+    "id": "att-demo-kavitha-usg",
+    "patientId": "case-demo-kavitha",
+    "file": "kavitha-usg.png",
+    "title": "Ultrasound abdomen \u00b7 acute appendicitis",
+    "kind": "lab_pdf",
+    "testCategory": "ultrasound",
+    "documentKind": "imaging_note",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Ultrasound\nDATE: 11 Dec 2026\nPATIENT: Kavitha Menon\nIMPRESSION: Abdomen and pelvis ultrasound. A blind-ending, non-compressible tubular structure in the right iliac fossa, 8 mm, with surrounding fat stranding. Consistent with acute appendicitis. No free fluid.\nFOLLOW-UP: Emergency theatre, OT-2.\nACTION: Ultrasound supports acute appendicitis. Keep nil by mouth and shift to OT-2.\n"
+  },
+  {
+    "id": "att-demo-imran-cbc",
+    "patientId": "case-demo-imran",
+    "file": "imran-cbc.png",
+    "title": "Example \u00b7 Complete blood count",
+    "kind": "lab_pdf",
+    "testCategory": "blood_cbc",
+    "documentKind": "lab_report",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Lab report\nDATE: 1 Dec 2026\nPATIENT: Imran Qureshi, 41Y / M\nLAB: Haemoglobin | 13.2 | g/dL | 13.0-17.0 | normal\nLAB: WBC | 7600 | /\u00b5L | 4000-11000 | normal\nLAB: Platelets | 240000 | /\u00b5L | 150000-450000 | normal\nIMPRESSION: Blood counts are within the expected adult range.\nACTION: CBC is within range. No new medicine from this report.\n"
+  },
+  {
+    "id": "att-demo-nandini-wrist",
+    "patientId": "case-demo-nandini",
+    "file": "nandini-wrist.png",
+    "title": "Right wrist X-ray \u00b7 distal radius fracture",
+    "kind": "lab_pdf",
+    "testCategory": "imaging_xray",
+    "documentKind": "imaging_note",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: X-ray\nDATE: 9 Dec 2026\nPATIENT: Nandini Joshi\nIMPRESSION: Right wrist AP. Extra-articular fracture of the distal radius with mild dorsal tilt. Ulna is intact. Carpal bones are aligned.\nFOLLOW-UP: Plaster check and repeat film in 1 week.\nACTION: Distal radius fracture. Orthopaedic review and plaster check in 1 week.\n"
+  },
+  {
+    "id": "att-demo-nandini-rx",
+    "patientId": "case-demo-nandini",
+    "file": "nandini-rx.png",
+    "title": "Previous prescription \u00b7 wrist fracture",
+    "kind": "prescription",
+    "testCategory": "prescription",
+    "documentKind": "prescription",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Prescription\nDATE: 9 Dec 2026\nPATIENT: Nandini Joshi\nMEDICINE: Tab. Ibuprofen 400 mg | 1 tablet | 1-0-1 after food | 5 days | Rs 42\nMEDICINE: Tab. Pantoprazole 40 mg | 1 tablet | 1-0-0 before breakfast | 5 days | Rs 48\nFOLLOW-UP: Plaster check in 1 week\nIMPRESSION: Closed distal radius fracture, plaster applied.\nACTION: Pain tablets after food for 5 days. Keep the plaster dry. Review in 1 week.\n"
+  },
+  {
+    "id": "att-demo-nandini-bill",
+    "patientId": "case-demo-nandini",
+    "file": "nandini-bill.png",
+    "title": "Pharmacy bill \u00b7 pain relief",
+    "kind": "lab_pdf",
+    "testCategory": "pharmacy_bill",
+    "documentKind": "pharmacy_bill",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Pharmacy bill\nDATE: 9 Dec 2026\nPATIENT: Nandini Joshi\nMEDICINE: Tab. Ibuprofen 400 mg | 1 tablet | 1-0-1 | 5 days | Rs 42\nMEDICINE: Tab. Pantoprazole 40 mg | 1 tablet | 1-0-0 | 5 days | Rs 48\nACTION: Dispense ibuprofen and pantoprazole. Total Rs 90.\n"
+  },
+  {
+    "id": "att-demo-meera-rx",
+    "patientId": "case-demo-meera-iyer",
+    "file": "meera-rx.png",
+    "title": "Previous prescription \u00b7 migraine",
+    "kind": "prescription",
+    "testCategory": "prescription",
+    "documentKind": "prescription",
+    "plainText": "SAMPLE / EXAMPLE \u2013 not a real medical record\nDOCUMENT: Prescription\nDATE: 5 Dec 2026\nPATIENT: Meera Iyer\nMEDICINE: Tab. Naproxen 250 mg | 1 tablet | SOS after food | 3 days | Rs 38\nFOLLOW-UP: Review in 5 days if the headache persists\nIMPRESSION: Acute migraine. No fever, no neck stiffness.\nACTION: Naproxen only if the headache returns, after food. Rest in a dark room.\n"
+  }
+]

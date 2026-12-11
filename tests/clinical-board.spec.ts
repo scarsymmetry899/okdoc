@@ -67,9 +67,9 @@ test("doctor flow: labs, vitals, comments, board, surgery, language, and hold-to
   await expect(board.getByRole("heading", { name: /Discharge summaries \(/ })).toBeVisible();
   await expect(board.getByRole("heading", { name: /OPD notes \(/ })).toBeVisible();
   await expect(board.getByRole("heading", { name: /Imaging notes \(/ })).toBeVisible();
-  await expect(board.getByText("Example · Lipid profile")).toBeVisible();
-  await expect(board.getByText("Example · Chest X-ray PA view")).toBeVisible();
-  await expect(board.getByText("Fit for discharge — post-procedure recovery")).toBeVisible();
+  await expect(board.getByText("Example · Lipid profile").first()).toBeVisible();
+  await expect(board.getByText("Example · Chest X-ray PA view").first()).toBeVisible();
+  await expect(board.getByText("Fit for discharge — post-procedure recovery").first()).toBeVisible();
   await expect(board.getByText("Example").first()).toBeVisible();
   await page.screenshot({
     path: `${ARTIFACTS}/dashboard-desktop.png`,
@@ -177,12 +177,16 @@ test("doctor flow: labs, vitals, comments, board, surgery, language, and hold-to
   await page.goto("/");
   await surgeryStrip.getByRole("button").click();
   await expect(page.getByRole("heading", { name: "Kavitha Menon" })).toBeVisible();
-  const task = page.getByRole("checkbox", { name: /Nil by mouth/i });
+  const task = page.getByRole("checkbox", { name: "Nil by mouth. Shift to theatre." });
+  const savedTask = page.waitForResponse(
+    (res) => res.url().includes("/api/cases/") && res.request().method() === "PATCH"
+  );
   await task.check();
+  expect((await savedTask).ok()).toBeTruthy();
   await expect(task).toBeChecked();
   await page.reload();
   await page.getByRole("button", { name: /Kavitha Menon/ }).first().click();
-  await expect(page.getByRole("checkbox", { name: /Nil by mouth/i })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Nil by mouth. Shift to theatre." })).toBeChecked();
 
   await page.getByRole("button", { name: "Clinical board" }).click();
   await expect(board.getByText("Acute pharyngitis")).toBeVisible();

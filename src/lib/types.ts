@@ -108,6 +108,9 @@ export type TestCategory =
   | "lipid_cardiac"
   | "liver_kidney"
   | "imaging_xray"
+  | "ultrasound"
+  | "pharmacy_bill"
+  | "prescription"
   | "wound_photo"
   | "other";
 
@@ -116,13 +119,43 @@ export type ClinicalDocumentKind =
   | "lab_report"
   | "discharge_summary"
   | "opd_note"
-  | "imaging_note";
+  | "imaging_note"
+  | "prescription"
+  | "pharmacy_bill";
 
 export interface LabValue {
   name: string;
   value: string;
   unit: string;
   abnormal: boolean;
+}
+
+export interface ParsedFinding {
+  id: string;
+  kind: "lab" | "impression" | "medicine" | "follow_up";
+  label: string;
+  value: string;
+  unit?: string;
+  referenceRange?: string;
+  abnormal?: boolean;
+  dose?: string;
+  frequency?: string;
+  duration?: string;
+  cost?: string;
+}
+
+export interface DocumentParse {
+  documentType: string;
+  documentDate: string;
+  summary: string;
+  findings: ParsedFinding[];
+  actionLine: string;
+  actionDone: boolean;
+  actionCompletedAt?: string;
+  source: "gemini" | "heuristic";
+  confirmed: boolean;
+  confirmedAt?: string;
+  note: string;
 }
 
 export interface SurgerySchedule {
@@ -157,6 +190,7 @@ export interface PatientAttachment {
   documentKind?: ClinicalDocumentKind;
   demoExample?: boolean;
   labValues?: LabValue[];
+  parsed?: DocumentParse;
 }
 
 export interface PatientMessage {

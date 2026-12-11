@@ -6,14 +6,17 @@ import {
   buildClinicalBoard,
   DOCUMENT_KIND_META,
   formatSurgeryWhen,
+  pendingParseActions,
 } from "@/lib/clinical-sort";
 import { ClinicalDocumentKind, PatientCase } from "@/lib/types";
 
 const SECTION_ORDER: ClinicalDocumentKind[] = [
   "lab_report",
-  "discharge_summary",
-  "opd_note",
   "imaging_note",
+  "discharge_summary",
+  "prescription",
+  "pharmacy_bill",
+  "opd_note",
 ];
 
 function BoardCard({
@@ -81,11 +84,14 @@ function BoardCard({
 export function ClinicalBoard({
   cases,
   onOpenCase,
+  onToggleParseAction,
 }: {
   cases: PatientCase[];
   onOpenCase: (caseId: string) => void;
+  onToggleParseAction?: (caseId: string, attachmentId: string) => void;
 }) {
   const board = buildClinicalBoard(cases);
+  const pending = pendingParseActions(cases);
 
   return (
     <div
@@ -102,6 +108,54 @@ export function ClinicalBoard({
             lab reports, discharge summaries, OPD notes, and imaging notes.
           </p>
         </div>
+
+        <section aria-label="Pending actions" className="space-y-3">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-200">
+            Pending actions from uploads ({pending.length})
+          </h3>
+          {pending.length === 0 ? (
+            <p className="text-sm text-slate-500">No parsed upload is waiting on the ward.</p>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {pending.map((item) => (
+                <div
+                  key={item.key}
+                  className="tile-card rounded-2xl p-3.5 space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onOpenCase(item.caseId)}
+                      className="text-left"
+                    >
+                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+                        {item.patientName}
+                      </p>
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0052CC] dark:text-blue-300">
+                        {item.documentType}
+                        {item.documentDate ? ` · ${item.documentDate}` : ""}
+                      </p>
+                    </button>
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-100 text-amber-950">
+                      {item.demo ? "Example" : "Sample"}
+                    </span>
+                  </div>
+                  <p className="text-sm text-slate-800 dark:text-slate-100">{item.actionLine}</p>
+                  <p className="text-xs text-slate-500">{item.title}</p>
+                  {onToggleParseAction && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleParseAction(item.caseId, item.attachmentId)}
+                      className="btn-tactile min-h-9 px-3 rounded-lg bg-amber-50 text-amber-950 text-xs font-semibold"
+                    >
+                      Mark action done
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
 
         <section aria-label="Surgery" className="space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-[#DC2626]">

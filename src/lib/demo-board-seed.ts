@@ -441,5 +441,50 @@ export function createDemoBoardCases(now = Date.now()): PatientCase[] {
     hoursAgo(10)
   );
 
-  return [kavitha, suresh, fatima, harish, meera, imran];
+  const nandiniRaw =
+    "OPD note. Nandini Joshi, 38 female, fell on an outstretched right hand this morning. Tender distal radius, plaster applied. Right wrist X-ray shows an extra-articular distal radius fracture. Tab. Ibuprofen 400 mg 1-0-1 after food for 5 days and Tab. Pantoprazole 40 mg 1-0-0 for 5 days. Plaster check in 1 week. Red flags: numb fingers, increasing swelling, or plaster too tight.";
+  const nandini: PatientCase = {
+    id: "case-demo-nandini",
+    shareToken: "nandini-joshi-demo-8c1a",
+    name: "Nandini Joshi",
+    age: 38,
+    gender: "F",
+    preferredLanguage: "en",
+    phone: "+91 98480 55610",
+    email: "nandini.joshi.example@example.in",
+    visitType: "opd",
+    doctorName: DEMO_DOCTOR,
+    clinicName: DEMO_CLINIC,
+    availableTimings: DEMO_TIMINGS,
+    status: "sent",
+    demoExample: true,
+    lastActivityAt: hoursAgo(7),
+    lastPreview: "Example · Right wrist fracture, plaster applied",
+    sampleDictations: [{ label: "Wrist fracture OPD", text: nandiniRaw }],
+    patientBrief: {
+      vitalsSummary: "BP 118/74 mmHg · Temp 98.4°F · SpO2 99%",
+      allergies: "No known drug allergies (NKDA)",
+      chiefComplaintBrief: "Example · fall on outstretched right hand",
+      updatedAt: hoursAgo(7),
+    },
+    consultationSessions: [],
+    attachments: [],
+    messages: [],
+    visits: [],
+    actionItems: [],
+  };
+  const nandiniVisit = visitFromDictation(
+    nandini,
+    nandiniRaw,
+    hoursAgo(7),
+    "visit-demo-nandini"
+  );
+  nandini.visits = [nandiniVisit];
+  nandini.actionItems = actionItemsFromNote(
+    nandiniVisit.structured,
+    nandiniVisit.id,
+    hoursAgo(7)
+  );
+
+  return [kavitha, suresh, fatima, harish, meera, imran, nandini];
 }

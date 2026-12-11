@@ -1,4 +1,5 @@
 import { createDemoBoardCases } from "./demo-board-seed";
+import { applySampleDocuments } from "./sample-documents";
 import {
   SAMPLE_LAB_ANANYA_SVG,
   SAMPLE_LAB_LAKSHMI_SVG,
@@ -762,5 +763,5 @@ export function createSeedCases(): PatientCase[] {
       ],
     },
   ];
-  return [...seeded, ...createDemoBoardCases()];
+  return applySampleDocuments([...seeded, ...createDemoBoardCases()]);
 }

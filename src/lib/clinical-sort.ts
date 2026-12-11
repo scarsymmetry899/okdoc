@@ -15,6 +15,8 @@ export const DOCUMENT_KIND_META: Record<
   discharge_summary: { label: "Discharge summaries", short: "Discharge summary" },
   opd_note: { label: "OPD notes", short: "OPD note" },
   imaging_note: { label: "Imaging notes", short: "Imaging note" },
+  prescription: { label: "Prescriptions", short: "Prescription" },
+  pharmacy_bill: { label: "Pharmacy bills", short: "Pharmacy bill" },
 };
 
 /**
@@ -50,7 +52,13 @@ export function attachmentDocumentKind(
   if (att.kind === "wound_photo" || att.testCategory === "wound_photo") {
     return null;
   }
-  if (att.testCategory === "imaging_xray") return "imaging_note";
+  if (att.testCategory === "pharmacy_bill") return "pharmacy_bill";
+  if (att.testCategory === "prescription" || att.kind === "prescription") {
+    return "prescription";
+  }
+  if (att.testCategory === "imaging_xray" || att.testCategory === "ultrasound") {
+    return "imaging_note";
+  }
   if (att.kind === "lab_pdf" || att.testCategory) return "lab_report";
   return null;
 }
@@ -62,8 +70,11 @@ const CATEGORY_SHORT: Record<TestCategory, string> = {
   lipid_cardiac: "Lipid / Cardiac",
   liver_kidney: "Liver / Kidney",
   imaging_xray: "Imaging",
+  ultrasound: "Ultrasound",
+  pharmacy_bill: "Pharmacy bill",
+  prescription: "Prescription",
   wound_photo: "Clinical photo",
-  other: "Lab",
+  other: "Document",
 };
 
 export interface BoardEntry {
@@ -87,12 +98,16 @@ export function buildClinicalBoard(cases: PatientCase[]): {
   discharge_summary: BoardEntry[];
   opd_note: BoardEntry[];
   imaging_note: BoardEntry[];
+  prescription: BoardEntry[];
+  pharmacy_bill: BoardEntry[];
 } {
   const surgery: BoardEntry[] = [];
   const lab_report: BoardEntry[] = [];
   const discharge_summary: BoardEntry[] = [];
   const opd_note: BoardEntry[] = [];
   const imaging_note: BoardEntry[] = [];
+  const prescription: BoardEntry[] = [];
+  const pharmacy_bill: BoardEntry[] = [];
 
   const buckets = {
     surgery,
@@ -100,6 +115,8 @@ export function buildClinicalBoard(cases: PatientCase[]): {
     discharge_summary,
     opd_note,
     imaging_note,
+    prescription,
+    pharmacy_bill,
   };
 
   for (const patientCase of cases) {
@@ -143,8 +160,10 @@ export function buildClinicalBoard(cases: PatientCase[]): {
 
     for (const att of patientCase.attachments) {
       const kind = attachmentDocumentKind(att);
-      if (!kind || (kind !== "lab_report" && kind !== "imaging_note")) continue;
-      const valueLine = att.labValues?.length
+      if (!kind || kind === "opd_note") continue;
+      const valueLine = att.parsed?.actionLine
+        ? att.parsed.actionLine
+        : att.labValues?.length
         ? att.labValues
             .map((row) => `${row.name} ${row.value} ${row.unit}`.trim())
             .join(" · ")
@@ -176,8 +195,43 @@ export function buildClinicalBoard(cases: PatientCase[]): {
   discharge_summary.sort(byName);
   opd_note.sort(byName);
   imaging_note.sort(byName);
+  prescription.sort(byName);
+  pharmacy_bill.sort(byName);
 
   return buckets;
+}
+
+export interface PendingParseAction {
+  key: string;
+  caseId: string;
+  attachmentId: string;
+  patientName: string;
+  title: string;
+  documentType: string;
+  documentDate: string;
+  actionLine: string;
+  demo: boolean;
+}
+
+export function pendingParseActions(cases: PatientCase[]): PendingParseAction[] {
+  const rows: PendingParseAction[] = [];
+  for (const patientCase of cases) {
+    for (const att of patientCase.attachments) {
+      if (!att.parsed?.actionLine || att.parsed.actionDone) continue;
+      rows.push({
+        key: `parse-${att.id}`,
+        caseId: patientCase.id,
+        attachmentId: att.id,
+        patientName: patientCase.name,
+        title: att.title,
+        documentType: att.parsed.documentType,
+        documentDate: att.parsed.documentDate,
+        actionLine: att.parsed.actionLine,
+        demo: Boolean(patientCase.demoExample || att.demoExample),
+      });
+    }
+  }
+  return rows.sort((a, b) => a.patientName.localeCompare(b.patientName));
 }
 
 export function actionItemsFromNote(

@@ -5,6 +5,11 @@ import {
   isDoctorAuthenticatedRequest,
   unauthorizedDoctorResponse,
 } from "@/lib/auth";
+import {
+  highlightsFromParse,
+  parseClinicalDocument,
+  summaryTagFromParse,
+} from "@/lib/document-parser";
 import { analyzeReportContent } from "@/lib/report-analyzer";
 import { getCaseByShareToken, isDemoSeedCaseId } from "@/lib/store";
 import { TestCategory } from "@/lib/types";
@@ -67,18 +72,36 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const result = await analyzeReportContent({
-      title,
-      kind,
-      fileName,
-      mimeType,
-      dataUrl,
-      testCategory,
-      patientName,
-      allowGemini,
-    });
+    const [legacy, parsed] = await Promise.all([
+      analyzeReportContent({
+        title,
+        kind,
+        fileName,
+        mimeType,
+        dataUrl,
+        testCategory,
+        patientName,
+        allowGemini: false,
+      }),
+      parseClinicalDocument({
+        title,
+        mimeType,
+        dataUrl,
+        allowGemini,
+      }),
+    ]);
 
-    return NextResponse.json(result);
+    const highlights =
+      parsed.findings.length > 0 ? highlightsFromParse(parsed) : legacy.highlights;
+    return NextResponse.json({
+      ...legacy,
+      summaryTag:
+        parsed.findings.length > 0 ? summaryTagFromParse(parsed) : legacy.summaryTag,
+      highlights,
+      aiInsights: parsed.summary || legacy.aiInsights,
+      engine: parsed.source === "gemini" ? "gemini" : legacy.engine,
+      parsed,
+    });
   } catch (err) {
     console.error("POST /api/analyze-report error:", err);
     return NextResponse.json(

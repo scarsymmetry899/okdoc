@@ -39,12 +39,13 @@ import {
   TEST_CATEGORY_META,
   VISIT_STATUS_META,
 } from "@/lib/format-utils";
-import { PatientAttachment, PatientCase, VisitNote } from "@/lib/types";
+import { DocumentParse, PatientAttachment, PatientCase, VisitNote } from "@/lib/types";
 import {
   AttachmentPreviewModal,
   UploadAttachmentModal,
 } from "./AttachmentModal";
 import { HoldToReplyButton } from "./HoldToReplyButton";
+import { PatientAtAGlance } from "./PatientAtAGlance";
 
 export function PatientWorkspace({
   patientCase,
@@ -62,6 +63,8 @@ export function PatientWorkspace({
   onCommitVoiceReply,
   onToggleActionItem,
   onScheduleSurgery,
+  onSaveParsed,
+  onToggleParsedAction,
 }: {
   patientCase: PatientCase;
   dictationText: string;
@@ -85,6 +88,8 @@ export function PatientWorkspace({
   onScheduleSurgery?: (
     surgery: { procedure: string; scheduledAt: string; theatre: string } | null
   ) => Promise<void>;
+  onSaveParsed?: (attachmentId: string, parsed: DocumentParse) => Promise<void>;
+  onToggleParsedAction?: (attachmentId: string) => Promise<void>;
 }) {
   const [previewAttachment, setPreviewAttachment] =
     useState<PatientAttachment | null>(null);
@@ -354,6 +359,10 @@ export function PatientWorkspace({
       {/* Scrollable Workspace Canvas */}
       <div className="flex-1 overflow-y-auto okdoc-scroll px-4 sm:px-6 pt-4 pb-12">
         <div className="max-w-5xl mx-auto space-y-5">
+          <PatientAtAGlance
+            patientCase={patientCase}
+            onToggleAction={onToggleParsedAction}
+          />
           {/* Guided Clinical Flow Bar (plain-English clarity, dismissible) */}
           {showGuide && (
             <div className="rounded-2xl bg-gradient-to-r from-[#EFF6FF] via-white to-[#EFF6FF] dark:from-blue-950/40 dark:via-[#101827] dark:to-blue-950/30 ring-1 ring-[#0052CC]/15 dark:ring-blue-500/20 px-4 py-2.5 flex items-center justify-between gap-3">
@@ -648,7 +657,7 @@ export function PatientWorkspace({
                       onClick={() => setPreviewAttachment(att)}
                       className="group animate-tile-stagger tile-interactive w-full min-h-14 text-left rounded-xl bg-[#F8FAFC] dark:bg-slate-900/75 ring-1 ring-slate-900/6 dark:ring-white/6 p-3 flex items-center gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
                     >
-                      {att.kind === "wound_photo" ? (
+                      {att.mimeType.startsWith("image/") ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={att.dataUrl}
@@ -674,6 +683,11 @@ export function PatientWorkspace({
                         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                           {att.summaryTag || att.fileName}
                         </p>
+                        {att.parsed?.actionLine && !att.parsed.actionDone && (
+                          <p className="text-[11px] text-amber-800 dark:text-amber-200 line-clamp-2 font-semibold">
+                            Action: {att.parsed.actionLine}
+                          </p>
+                        )}
                         {att.aiInsights && (
                           <p className="text-[11px] text-[#0041A8] dark:text-blue-300 line-clamp-1 font-medium">
                             Insight: {att.aiInsights}
@@ -1029,6 +1043,18 @@ export function PatientWorkspace({
       <AttachmentPreviewModal
         attachment={previewAttachment}
         onClose={() => setPreviewAttachment(null)}
+        onSaveParsed={
+          onSaveParsed
+            ? async (attachmentId, parsed) => {
+                await onSaveParsed(attachmentId, parsed);
+                setPreviewAttachment((current) =>
+                  current && current.id === attachmentId
+                    ? { ...current, parsed }
+                    : current
+                );
+              }
+            : undefined
+        }
       />
       <UploadAttachmentModal
         open={uploadOpen}
