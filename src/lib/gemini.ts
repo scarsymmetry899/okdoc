@@ -732,10 +732,59 @@ function medicineToken(name: string): string {
   );
 }
 
+const DRUG_ALIASES: { token: string; label: string; aliases: string[] }[] = [
+  { token: "mupirocin", label: "Mupirocin", aliases: ["mupirocin", "म्यूपिरोसिन", "म्युपिरोसिन", "म्युपीरोसिन"] },
+  { token: "metformin", label: "Metformin", aliases: ["metformin", "glycomet", "मेटफॉर्मिन", "ग्लाइकोमेट"] },
+  { token: "glimepiride", label: "Glimepiride", aliases: ["glimepiride", "ग्लाइमेपिराइड"] },
+  { token: "augmentin", label: "Augmentin", aliases: ["augmentin", "amoxicillin", "ऑगमेंटिन"] },
+  { token: "thyronorm", label: "Thyronorm", aliases: ["thyronorm", "levothyroxine", "थायरोनॉर्म"] },
+  { token: "paracetamol", label: "Paracetamol", aliases: ["paracetamol", "dolo", "पैरासिटामोल", "पैरासिटामॉल"] },
+  { token: "azithromycin", label: "Azithromycin", aliases: ["azithromycin", "azithro", "एजिथ्रोमाइसिन"] },
+  { token: "pantoprazole", label: "Pantoprazole", aliases: ["pantoprazole", "पैंटोप्राज़ोल", "पैंटोप्राजोल"] },
+  { token: "ibuprofen", label: "Ibuprofen", aliases: ["ibuprofen", "ब्रूफेन", "आइबुप्रोफेन"] },
+  { token: "naproxen", label: "Naproxen", aliases: ["naproxen", "नेप्रोक्सन"] },
+];
+
+function textHasAlias(raw: string, aliases: string[]): boolean {
+  const lower = raw.toLowerCase();
+  return aliases.some((alias) => lower.includes(alias.toLowerCase()) || raw.includes(alias));
+}
+
 function medicineMentioned(raw: string, name: string): boolean {
   const token = medicineToken(name);
-  if (!token) return true;
-  return raw.toLowerCase().includes(token);
+  const lower = raw.toLowerCase();
+  if (token && lower.includes(token)) return true;
+  const group = DRUG_ALIASES.find(
+    (drug) =>
+      textHasAlias(name, drug.aliases) ||
+      name.toLowerCase().includes(drug.token)
+  );
+  if (group && textHasAlias(raw, group.aliases)) return true;
+  return !token;
+}
+
+function ensureDictatedMedicines(raw: string, medicines: MedicineItem[]): MedicineItem[] {
+  const kept = medicines.filter((item) => medicineMentioned(raw, item.name));
+  for (const drug of DRUG_ALIASES) {
+    if (!textHasAlias(raw, drug.aliases)) continue;
+    const present = kept.some(
+      (item) =>
+        item.name.toLowerCase().includes(drug.token) ||
+        textHasAlias(item.name, drug.aliases)
+    );
+    if (present) continue;
+    kept.push({
+      id: `med-spoken-${drug.token}-${kept.length}`,
+      name: drug.label,
+      dose: "",
+      frequencyCode: "",
+      timing: { morning: false, afternoon: false, night: false, relation: "anytime" },
+      duration: durationSpokenNear(raw, drug.token),
+      instructions: "",
+      lowConfidence: true,
+    });
+  }
+  return kept;
 }
 
 function durationSpokenNear(raw: string, name: string): string {
@@ -935,7 +984,8 @@ Default consultTimings if not overridden: "${patient.availableTimings}".
 TODAY is ${clinicTodayLabel()} in Asia/Kolkata.
 - A weekday without a calendar date means the next upcoming weekday. Never write a follow-up date that has already passed.
 - Do not copy a medicine, dose, or duration from an earlier visit. Include a medicine only if this dictation names it. A duration applies only to the medicine named in the same clause. If Metformin is for 30 days and Mupirocin has no duration, leave Mupirocin's duration as an empty string. Never reuse 5 days, 7 days, or 30 days from another medicine or from an example case.
-- If the dictation names a different person than ${patient.name}, still write the note for ${patient.name}.`;
+- If the dictation names a different person than ${patient.name}, still write the note for ${patient.name}.
+- A medicine spoken in Hindi, Hinglish, or English (for example Mupirocin, म्यूपिरोसिन, Metformin, मेटफॉर्मिन) belongs in medicines[]. Do not leave it only in nextSteps or care instructions.`;
 
       const promptText = `Patient: ${patient.name}, ${patient.age}Y/${patient.gender}, Preferred language: ${patient.preferredLanguage}
 Clinic timings: ${patient.availableTimings}
@@ -1028,9 +1078,9 @@ ${rawDictation.trim()}
       }
 
       const parsed = JSON.parse(rawText) as RawGeminiPayload;
-      const rawMeds: MedicineItem[] = (parsed.medicines || [])
-        .filter((m) => medicineMentioned(rawDictation, m.name || ""))
-        .map((m, idx) => {
+      const rawMeds: MedicineItem[] = ensureDictatedMedicines(
+        rawDictation,
+        (parsed.medicines || []).map((m, idx) => {
           const spokenDuration = durationSpokenNear(rawDictation, m.name || "");
           return {
             id: `med-${Date.now()}-${idx}`,
@@ -1047,7 +1097,8 @@ ${rawDictation.trim()}
             instructions: m.instructions || "",
             lowConfidence: Boolean(m.lowConfidence) || !spokenDuration,
           };
-        });
+        })
+      );
 
       const safetyAudit = applyAllergySafetyAudit(
         allergiesText,
@@ -1569,7 +1620,11 @@ export function parseDemoDictation(
     .map((a) => a.title);
 
   const allergiesText = patient.patientBrief?.allergies?.trim() || "";
-  const safetyAudit = applyAllergySafetyAudit(allergiesText, raw, medicines);
+  const safetyAudit = applyAllergySafetyAudit(
+    allergiesText,
+    raw,
+    ensureDictatedMedicines(raw, medicines)
+  );
 
   const firstName = patient.name.split(" ")[0];
   const structured: StructuredClinicalNote = {

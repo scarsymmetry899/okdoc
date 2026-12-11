@@ -173,14 +173,17 @@ export const LANG_TAG: Record<Language, string> = {
   te: "TE · తెలుగు",
 };
 
-/** Turn "6:00 p.m.", "6:30 P.M.", "a. m." and "shaam 6 baje" into "6:00 pm" / "6 pm". */
+/**
+ * Turn "6:00 p.m.", "6:30 P.M.", "a. m." and "shaam 6 baje" into "6:00 pm" / "6 pm".
+ * The replacement keeps the space after the meridiem, and running it twice is a no-op.
+ */
 export function normalizeSpokenTime(text: string): string {
-  return (text || "")
+  const source = text || "";
+  return source
     .replace(/\bshaam\s+(\d{1,2})(?::(\d{2}))?(?:\s*baje)?/gi, (_, hour: string, minute?: string) =>
       minute ? `${hour}:${minute} pm` : `${hour} pm`
     )
-    .replace(/\ba\s*\.?\s*m\s*\.?/gi, "am")
-    .replace(/\bp\s*\.?\s*m\s*\.?/gi, "pm");
+    .replace(/\b([ap])\s*\.?\s*m\b\.?/gi, "$1m");
 }
 
 /**

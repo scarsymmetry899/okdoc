@@ -157,18 +157,31 @@ export function HoldToReplyButton({
         if (dataUrl.length < 1_500_000) audioDataUrl = dataUrl;
       }
 
-      const res = await fetch("/api/transcribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          audioBase64,
-          mimeType,
-          patientName,
-        }),
-      });
+      const requestTranscription = () =>
+        fetch("/api/transcribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            audioBase64,
+            mimeType,
+            patientName,
+          }),
+        });
+      let res = await requestTranscription();
+      if (res.status === 503 || res.status === 429) {
+        setMessage("AI busy, retrying");
+        await new Promise((resolve) =>
+          setTimeout(resolve, 900 + Math.floor(Math.random() * 600))
+        );
+        res = await requestTranscription();
+      }
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Transcription failed");
+        throw new Error(
+          res.status === 503 || res.status === 429
+            ? "AI busy, retrying"
+            : data.error || "Transcription failed"
+        );
       }
       const text = String(data.text || "").trim();
       if (!text) {

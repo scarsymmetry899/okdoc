@@ -1,7 +1,7 @@
 import { expect, Page, test } from "@playwright/test";
 import { getDoctorPasscode } from "../src/lib/clinic-passcode";
 import { buildClinicalBoard, classifyParsedUpload } from "../src/lib/clinical-sort";
-import { parseFollowUpDate, resolveSpokenFollowUp } from "../src/lib/format-utils";
+import { normalizeSpokenTime, parseFollowUpDate, resolveSpokenFollowUp } from "../src/lib/format-utils";
 import { parseDemoDictation } from "../src/lib/gemini";
 import { uploadNameWarning } from "../src/lib/patient-name";
 import { PatientCase } from "../src/lib/types";
@@ -35,6 +35,21 @@ async function login(page: Page) {
 }
 
 const fridayMorning = new Date("2026-12-11T04:30:00.000Z");
+
+test("p.m. before another sentence stays 6:00 PM, and normalising is idempotent", () => {
+  const raw = "Review on Thursday at 6:00 p.m. Go to hospital immediately";
+  const once = normalizeSpokenTime(raw);
+  expect(once).toContain("pm Go");
+  expect(once).not.toContain("pmGo");
+  expect(normalizeSpokenTime(once)).toBe(once);
+  const stamp = resolveSpokenFollowUp("Thursday 6:00 PM", raw, fridayMorning);
+  expect(stamp).toContain("Thu");
+  expect(stamp).toContain("6:00 PM");
+  expect(stamp).not.toContain("10:00 AM");
+  expect(parseFollowUpDate("6:00 pm Go", fridayMorning).getHours()).toBe(18);
+  expect(parseFollowUpDate("6:00 a.m. Go", fridayMorning).getHours()).toBe(6);
+  expect(normalizeSpokenTime(normalizeSpokenTime("6:00 a.m. Go"))).toContain("am Go");
+});
 
 test("spoken clock times survive p.m. and shaam", () => {
   const cases = [
@@ -90,6 +105,12 @@ test("the keyword fallback does not invent medicines, durations, or example valu
   expect(note.followUpDate).toContain("6:00 PM");
   expect(JSON.stringify(note.summaries.hi)).not.toMatch(/Review prescribed medication from dictation/);
   expect(JSON.stringify(note.summaries.hi)).not.toMatch(/Duration 5 days/);
+  const hindi = parseDemoDictation(
+    "घाव पर म्यूपिरोसिन लगाएं। अगली जांच बृहस्पतिवार शाम।",
+    patient
+  );
+  expect(hindi.medicines.some((item) => /mupirocin/i.test(item.name))).toBe(true);
+  expect(hindi.nextSteps.join(" ")).not.toMatch(/^Mupirocin$/);
 });
 
 test("a file named for another patient warns, and a Hindi voice reply is on the board", () => {
@@ -125,6 +146,60 @@ test("a file named for another patient warns, and a Hindi voice reply is on the 
     } as PatientCase,
   ]);
   expect(board.opd_note.some((entry) => entry.title.includes("हिंदी"))).toBe(true);
+  const covered = buildClinicalBoard([
+    {
+      id: "case-fatima",
+      shareToken: "fatima",
+      name: "Fatima Khan",
+      age: 34,
+      gender: "F",
+      preferredLanguage: "hi",
+      phone: "0",
+      visitType: "opd",
+      doctorName: "Dr",
+      clinicName: "Clinic",
+      availableTimings: "Mon–Sat",
+      status: "draft",
+      lastActivityAt: "2026-12-11T04:30:00.000Z",
+      lastPreview: "",
+      sampleDictations: [],
+      attachments: [],
+      messages: [
+        {
+          id: "msg-fatima-hi",
+          sender: "doctor",
+          text: "म्यूपिरोसिन लगाएं और बृहस्पतिवार शाम 6 बजे आएं",
+          sentAt: "2026-12-11T05:00:00.000Z",
+        },
+      ],
+      visits: [
+        {
+          id: "visit-fatima-hi",
+          createdAt: "2026-12-11T05:01:00.000Z",
+          updatedAt: "2026-12-11T05:01:00.000Z",
+          status: "draft",
+          rawDictation: "म्यूपिरोसिन लगाएं और बृहस्पतिवार शाम 6 बजे आएं",
+          sourceMode: "opd",
+          structured: {
+            chiefComplaint: "Chest review",
+            diagnosis: "Imaging review",
+            medicines: [],
+            followUpDate: "",
+            consultTimings: "",
+            nextSteps: ["Apply mupirocin"],
+            testsOrdered: [],
+            redFlags: [],
+            lowConfidenceFields: [],
+            doctorApproved: false,
+            summaries: {} as PatientCase["visits"][number]["structured"]["summaries"],
+          },
+          dispatchHistory: [],
+        },
+      ],
+    } as PatientCase,
+  ]);
+  const voice = covered.opd_note.filter((entry) => entry.category === "Voice reply");
+  expect(voice.map((entry) => entry.detail).join(" ")).toContain("म्यूपिरोसिन");
 });
 
 test("a weekday with no calendar date is the next upcoming Thursday", () => {

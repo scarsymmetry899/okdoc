@@ -241,19 +241,15 @@ export function buildClinicalBoard(cases: PatientCase[]): {
 
     for (const message of patientCase.messages || []) {
       if (message.sender !== "doctor" || !message.text?.trim()) continue;
-      const snippet = message.text.trim().slice(0, 48);
-      const alreadyNoted = patientCase.visits.some((visit) =>
-        (visit.rawDictation || "").includes(snippet)
-      );
-      if (alreadyNoted) continue;
+      const transcript = message.text.trim();
       buckets.opd_note.push({
         key: `voice-${message.id}`,
         section: "opd_note",
         caseId: patientCase.id,
         patientName: patientCase.name,
         age: patientCase.age,
-        title: message.text.trim().slice(0, 80),
-        detail: "Voice reply",
+        title: transcript.slice(0, 120),
+        detail: `Voice reply · ${transcript}`.slice(0, 180),
         category: "Voice reply",
         demo: Boolean(patientCase.demoExample),
       });
@@ -272,9 +268,9 @@ export function buildClinicalBoard(cases: PatientCase[]): {
         patientName: patientCase.name,
         age: patientCase.age,
         title: visit.structured?.diagnosis || kind,
-        detail: (visit.structured?.chiefComplaint || visit.rawDictation || "")
+        detail: (visit.rawDictation || visit.structured?.chiefComplaint || "")
           .replace(/\s+/g, " ")
-          .slice(0, 140),
+          .slice(0, 180),
         category: DOCUMENT_KIND_META[kind].short,
         demo: Boolean(patientCase.demoExample),
       });
