@@ -9,7 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { PatientAttachment, TestCategory } from "@/lib/types";
+import { LabValue, PatientAttachment, TestCategory } from "@/lib/types";
 import { formatTimestamp, TEST_CATEGORY_META } from "@/lib/format-utils";
 
 export function AttachmentPreviewModal({
@@ -204,6 +204,10 @@ export function UploadAttachmentModal({
     "completed"
   );
   const [file, setFile] = useState<File | null>(null);
+  const [entryMode, setEntryMode] = useState<"file" | "values">("file");
+  const [labRows, setLabRows] = useState<LabValue[]>([
+    { name: "Haemoglobin", value: "", unit: "g/dL", abnormal: false },
+  ]);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -218,8 +222,78 @@ export function UploadAttachmentModal({
 
   if (!open) return null;
 
+  const submitLabValues = async () => {
+    const rows = labRows
+      .map((row) => ({
+        ...row,
+        name: row.name.trim(),
+        value: row.value.trim(),
+        unit: row.unit.trim(),
+      }))
+      .filter((row) => row.name && row.value);
+    if (rows.length === 0) {
+      setError("Enter at least one lab value.");
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+    try {
+      const resolvedTitle = title.trim() || `${TEST_CATEGORY_META[testCategory].short} values`;
+      const lines = rows
+        .map((row, index) => {
+          const y = 168 + index * 32;
+          const color = row.abnormal ? "#DC2626" : "#15803D";
+          const safe = (value: string) =>
+            value.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+          return `<text x="36" y="${y}" fill="#0F172A" font-family="Arial, sans-serif" font-size="14">${safe(row.name)}</text><text x="320" y="${y}" fill="${color}" font-family="Arial, sans-serif" font-size="14" font-weight="bold">${safe(row.value)} ${safe(row.unit)}</text>`;
+        })
+        .join("");
+      const height = 210 + rows.length * 32;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="${height}"><rect width="640" height="${height}" fill="#fff"/><rect width="640" height="56" fill="#0052CC"/><text x="28" y="34" fill="#fff" font-family="Arial, sans-serif" font-size="16" font-weight="bold">${resolvedTitle.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>${lines}</svg>`;
+      const dataUrl = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+      const attachment: PatientAttachment = {
+        id: `att-${Date.now()}`,
+        title: resolvedTitle,
+        kind: "lab_pdf",
+        fileName: `${resolvedTitle.replace(/\s+/g, "_")}.svg`,
+        mimeType: "image/svg+xml",
+        dataUrl,
+        uploadedAt: new Date().toISOString(),
+        testCategory,
+        testStatus,
+        uploadedBy,
+        summaryTag: rows
+          .map((row) => `${row.name} ${row.value} ${row.unit}`.trim())
+          .join(" · "),
+        highlights: rows.map(
+          (row) =>
+            `${row.name}: ${row.value} ${row.unit}${row.abnormal ? " (Abnormal)" : ""}`
+        ),
+        aiInsights: `Entered lab values. ${rows
+          .filter((row) => row.abnormal)
+          .map((row) => `${row.name} marked abnormal`)
+          .join("; ")}`.trim(),
+        documentKind:
+          testCategory === "imaging_xray" ? "imaging_note" : "lab_report",
+        labValues: rows,
+      };
+      await onUpload(attachment);
+      setTitle("");
+      setLabRows([{ name: "", value: "", unit: "", abnormal: false }]);
+      onClose();
+    } catch {
+      setError("Unable to save lab values. Try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (entryMode === "values") {
+      await submitLabValues();
+      return;
+    }
     if (!file) {
       setError("Select a lab PDF or wound photo to continue.");
       return;
@@ -345,6 +419,34 @@ export function UploadAttachmentModal({
           <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 dark:bg-slate-900 p-1">
             <button
               type="button"
+              onClick={() => setEntryMode("file")}
+              className={`btn-tactile min-h-10 rounded-lg text-xs font-semibold ${
+                entryMode === "file"
+                  ? "bg-white dark:bg-slate-800 text-[#0052CC]"
+                  : "text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              Upload file
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEntryMode("values");
+                setKind("lab_pdf");
+              }}
+              className={`btn-tactile min-h-10 rounded-lg text-xs font-semibold ${
+                entryMode === "values"
+                  ? "bg-white dark:bg-slate-800 text-[#0052CC]"
+                  : "text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              Enter lab values
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 dark:bg-slate-900 p-1">
+            <button
+              type="button"
               onClick={() => {
                 setKind("lab_pdf");
                 if (testCategory === "wound_photo") setTestCategory("blood_cbc");
@@ -438,6 +540,85 @@ export function UploadAttachmentModal({
             />
           </div>
 
+          {entryMode === "values" ? (
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                Lab values
+              </p>
+              {labRows.map((row, index) => (
+                <div key={index} className="grid grid-cols-12 gap-1.5 items-center">
+                  <input
+                    aria-label={`Lab name ${index + 1}`}
+                    value={row.name}
+                    placeholder="Haemoglobin"
+                    onChange={(event) =>
+                      setLabRows((prev) =>
+                        prev.map((item, i) =>
+                          i === index ? { ...item, name: event.target.value } : item
+                        )
+                      )
+                    }
+                    className="col-span-4 min-h-11 rounded-lg border border-slate-200 dark:border-slate-700 px-2 text-sm"
+                  />
+                  <input
+                    aria-label={`Lab value ${index + 1}`}
+                    value={row.value}
+                    placeholder="13.2"
+                    onChange={(event) =>
+                      setLabRows((prev) =>
+                        prev.map((item, i) =>
+                          i === index ? { ...item, value: event.target.value } : item
+                        )
+                      )
+                    }
+                    className="col-span-3 min-h-11 rounded-lg border border-slate-200 dark:border-slate-700 px-2 text-sm"
+                  />
+                  <input
+                    aria-label={`Lab unit ${index + 1}`}
+                    value={row.unit}
+                    placeholder="g/dL"
+                    onChange={(event) =>
+                      setLabRows((prev) =>
+                        prev.map((item, i) =>
+                          i === index ? { ...item, unit: event.target.value } : item
+                        )
+                      )
+                    }
+                    className="col-span-3 min-h-11 rounded-lg border border-slate-200 dark:border-slate-700 px-2 text-sm"
+                  />
+                  <label className="col-span-2 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
+                    <input
+                      type="checkbox"
+                      aria-label={`Abnormal ${index + 1}`}
+                      checked={row.abnormal}
+                      onChange={(event) =>
+                        setLabRows((prev) =>
+                          prev.map((item, i) =>
+                            i === index
+                              ? { ...item, abnormal: event.target.checked }
+                              : item
+                          )
+                        )
+                      }
+                    />
+                    High
+                  </label>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() =>
+                  setLabRows((prev) => [
+                    ...prev,
+                    { name: "", value: "", unit: "", abnormal: false },
+                  ])
+                }
+                className="text-xs font-semibold text-[#0052CC]"
+              >
+                Add another value
+              </button>
+            </div>
+          ) : (
           <div>
             <span className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
               File (PDF max 3 MB, or photo)
@@ -463,6 +644,7 @@ export function UploadAttachmentModal({
               />
             </label>
           </div>
+          )}
 
           {error && (
             <p role="alert" className="text-sm text-[#DC2626] font-medium">
@@ -483,7 +665,11 @@ export function UploadAttachmentModal({
               disabled={submitting}
               className="btn-tactile min-h-12 px-5 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-sm font-semibold disabled:opacity-60"
             >
-              {submitting ? "Uploading…" : "Attach file"}
+              {submitting
+                ? "Saving…"
+                : entryMode === "values"
+                  ? "Save lab values"
+                  : "Attach file"}
             </button>
           </div>
         </form>

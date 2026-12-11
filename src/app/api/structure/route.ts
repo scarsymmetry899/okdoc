@@ -3,6 +3,11 @@ import {
   isDoctorAuthenticatedRequest,
   unauthorizedDoctorResponse,
 } from "@/lib/auth";
+import {
+  actionItemsFromNote,
+  classifyClinicalDocument,
+  mergeActionItems,
+} from "@/lib/clinical-sort";
 import { structureClinicalDictation } from "@/lib/gemini";
 import { getCaseById, saveCase } from "@/lib/store";
 import { VisitNote } from "@/lib/types";
@@ -58,18 +63,25 @@ export async function POST(req: NextRequest) {
         ? `${existingDraft.rawDictation}\n\n[Additional note]\n${trimmedRaw}`
         : trimmedRaw;
 
+    const resolvedVisitId =
+      existingIdx >= 0
+        ? patientCase.visits[existingIdx].id
+        : `visit-${Date.now()}`;
+    const documentKind = classifyClinicalDocument(mergedRawDictation);
     const visit: VisitNote =
       existingIdx >= 0
         ? {
             ...patientCase.visits[existingIdx],
+            id: resolvedVisitId,
             rawDictation: mergedRawDictation,
             structured,
             aiEngine: engine,
             status: "draft",
             updatedAt: now,
+            documentKind,
           }
         : {
-            id: `visit-${Date.now()}`,
+            id: resolvedVisitId,
             createdAt: now,
             updatedAt: now,
             status: "draft",
@@ -78,6 +90,7 @@ export async function POST(req: NextRequest) {
             structured,
             dispatchHistory: [],
             aiEngine: engine,
+            documentKind,
           };
 
     const nextVisits = [...patientCase.visits];
@@ -90,6 +103,10 @@ export async function POST(req: NextRequest) {
     const updatedCase = await saveCase({
       ...patientCase,
       visits: nextVisits,
+      actionItems: mergeActionItems(
+        patientCase.actionItems,
+        actionItemsFromNote(structured, visit.id, now)
+      ),
       status: "draft",
       lastActivityAt: now,
       lastPreview: `Draft structured · ${structured.diagnosis}`,

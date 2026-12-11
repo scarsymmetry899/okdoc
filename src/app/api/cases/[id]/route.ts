@@ -197,6 +197,54 @@ export async function PATCH(
           ? `Recorded consult (${session.durationSec || 0}s): ${session.transcript.slice(0, 90)}`
           : `Updated patient brief & vitals`,
       };
+    } else if (body.action === "toggle_action" && body.actionItemId) {
+      const actionItemId = String(body.actionItemId);
+      updated = {
+        ...updated,
+        actionItems: (updated.actionItems || []).map((item) =>
+          item.id === actionItemId
+            ? {
+                ...item,
+                done: !item.done,
+                completedAt: item.done ? undefined : now,
+              }
+            : item
+        ),
+        lastActivityAt: now,
+      };
+    } else if (body.action === "set_surgery" && body.surgery) {
+      const procedure =
+        typeof body.surgery.procedure === "string"
+          ? body.surgery.procedure.trim()
+          : "";
+      const theatre =
+        typeof body.surgery.theatre === "string" && body.surgery.theatre.trim()
+          ? body.surgery.theatre.trim()
+          : "OT-1";
+      const scheduled = new Date(String(body.surgery.scheduledAt || ""));
+      if (!procedure || Number.isNaN(scheduled.getTime())) {
+        return NextResponse.json(
+          { error: "Surgery needs a procedure and a valid time." },
+          { status: 400 }
+        );
+      }
+      updated = {
+        ...updated,
+        surgery: {
+          procedure: procedure.slice(0, 140),
+          theatre: theatre.slice(0, 40),
+          scheduledAt: scheduled.toISOString(),
+        },
+        lastActivityAt: now,
+        lastPreview: `Surgery · ${procedure.slice(0, 80)}`,
+      };
+    } else if (body.action === "clear_surgery") {
+      updated = {
+        ...updated,
+        surgery: null,
+        lastActivityAt: now,
+        lastPreview: updated.lastPreview,
+      };
     } else if (body.action === "update_contact") {
       updated = {
         ...updated,

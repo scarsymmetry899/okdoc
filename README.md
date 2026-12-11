@@ -188,7 +188,5 @@ src/
 
 ## Known issues (pending fixes)
 
-- Login rate limiting (5 failed attempts / 15 minutes) is not yet enforced on the production deployment.
-- Relative follow-ups such as "Review in 72 hours" export the correct date in the calendar file, but default to 10:00 AM instead of the visit time.
-- After a revised note is itself approved, a later save can create a duplicate draft.
-- On the Hindi and Telugu patient pages, medicine and test names, report titles, and AI notes are still shown in English.
+- Login rate limiting (5 failed attempts / 15 minutes) is enforced in this build (in-memory, and in MongoDB when `MONGODB_URI` is set). A multi-instance production deploy still needs that shared store or the limit resets per server.
+- Medicine brand names stay in Latin on Hindi and Telugu care sheets. The demo structurer translates known diagnoses, timings, and care lines; a live Gemini key translates the rest.

@@ -295,6 +295,7 @@ export function sanitizeCaseForPatient(c: PatientCase): PatientCase {
       structured: {
         ...v.structured,
         allergyWarnings: undefined,
+        doctorComment: undefined,
       },
     }));
 
@@ -308,5 +309,8 @@ export function sanitizeCaseForPatient(c: PatientCase): PatientCase {
     sampleDictations: [],
     consultationSessions: [],
     visits: approvedVisits,
+    surgery: undefined,
+    actionItems: [],
+    messages: c.messages.filter((message) => message.sender !== "doctor"),
   };
 }

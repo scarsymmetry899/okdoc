@@ -32,11 +32,14 @@ import {
   StructuredClinicalNote,
   VisitNote,
 } from "@/lib/types";
+import { formatSurgeryWhen, surgeryNotices } from "@/lib/clinical-sort";
+import { ClinicalBoard } from "./ClinicalBoard";
 import { NewCaseModal } from "./NewCaseModal";
 import { PatientWorkspace } from "./PatientWorkspace";
 import { RecordConsultationModal } from "./RecordConsultationModal";
 import { SendToPatientModal } from "./SendToPatientModal";
 import { StructuredReviewPanel } from "./StructuredReviewPanel";
+import { SurgeryStrip } from "./SurgeryStrip";
 import { ThemeToggle } from "./ThemeToggle";
 
 type FilterKey = "all" | CaseInboxStatus;
@@ -63,6 +66,7 @@ export function DoctorInbox({
   const [mobileView, setMobileView] = useState<"inbox" | "case">("inbox");
   const [filter, setFilter] = useState<FilterKey>("all");
   const [search, setSearch] = useState("");
+  const [studioView, setStudioView] = useState<"inbox" | "board">("inbox");
 
   const [dictations, setDictations] = useState<Record<string, string>>({});
   const [isOrganizing, setIsOrganizing] = useState(false);
@@ -76,6 +80,10 @@ export function DoctorInbox({
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const dictationInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const activeVisitRef = useRef<VisitNote | null>(null);
+  useEffect(() => {
+    activeVisitRef.current = activeVisit;
+  }, [activeVisit]);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const structuredEditedRef = useRef(false);
 
@@ -219,31 +227,36 @@ export function DoctorInbox({
   ]);
 
   const handleSaveDraft = useCallback(async () => {
-    if (!selectedCase || !activeVisit) return;
+    const visitNow = activeVisitRef.current;
+    if (!selectedCase || !visitNow) return;
     setSavingDraft(true);
     try {
       const syncedStructured = await syncLocalizedTranslations(
-        activeVisit.structured,
+        visitNow.structured,
         selectedCase.name
       );
       const wasApprovedOrSent =
-        activeVisit.status === "sent" || activeVisit.structured.doctorApproved;
+        visitNow.status === "sent" || visitNow.structured.doctorApproved;
+      // A second save of an already-approved revision must reuse the one child
+      // draft keyed to that visit. Pointing the child at an older ancestor
+      // created a fresh duplicate on every later save.
       const existingChildDraft = wasApprovedOrSent
         ? selectedCase.visits.find(
-            (v) => v.status === "draft" && v.supersedesVisitId === activeVisit.id
+            (v) => v.status === "draft" && v.supersedesVisitId === visitNow.id
           )
         : undefined;
       const revisionId = existingChildDraft?.id || `visit-rev-${Date.now()}`;
       const visitToSave: VisitNote = {
-        ...activeVisit,
-        id: wasApprovedOrSent ? revisionId : activeVisit.id,
+        ...visitNow,
+        id: wasApprovedOrSent ? revisionId : visitNow.id,
         supersedesVisitId: wasApprovedOrSent
-          ? activeVisit.supersedesVisitId || activeVisit.id
-          : activeVisit.supersedesVisitId,
+          ? visitNow.id
+          : visitNow.supersedesVisitId,
         sentAt: undefined,
         status: "draft",
         structured: {
           ...syncedStructured,
+          doctorComment: visitNow.structured.doctorComment,
           doctorApproved: false,
         },
       };
@@ -267,7 +280,6 @@ export function DoctorInbox({
     }
   }, [
     selectedCase,
-    activeVisit,
     syncLocalizedTranslations,
     updateCaseInState,
     showToast,
@@ -492,9 +504,130 @@ export function DoctorInbox({
   const handleSelectCase = (c: PatientCase) => {
     setSelectedCaseId(c.id);
     setMobileView("case");
+    setStudioView("inbox");
     const draftVisit = c.visits.find((v) => v.status === "draft") || null;
     setActiveVisit(draftVisit);
     setReviewOpen(false);
+  };
+
+  const openCaseById = (caseId: string) => {
+    const match = cases.find((item) => item.id === caseId);
+    if (match) handleSelectCase(match);
+  };
+
+  const notices = surgeryNotices(cases);
+
+  const handleToggleActionItem = async (caseId: string, actionItemId: string) => {
+    setCases((prev) =>
+      prev.map((patientCase) =>
+        patientCase.id === caseId
+          ? {
+              ...patientCase,
+              actionItems: (patientCase.actionItems || []).map((item) =>
+                item.id === actionItemId
+                  ? {
+                      ...item,
+                      done: !item.done,
+                      completedAt: item.done ? undefined : new Date().toISOString(),
+                    }
+                  : item
+              ),
+            }
+          : patientCase
+      )
+    );
+    const res = await fetch(`/api/cases/${caseId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "toggle_action", actionItemId }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not update the task");
+    updateCaseInState(data.patientCase);
+  };
+
+  const handleScheduleSurgery = async (
+    caseId: string,
+    surgery: { procedure: string; scheduledAt: string; theatre: string } | null
+  ) => {
+    const res = await fetch(`/api/cases/${caseId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        surgery
+          ? { action: "set_surgery", surgery }
+          : { action: "clear_surgery" }
+      ),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not update surgery");
+    updateCaseInState(data.patientCase);
+    showToast(
+      surgery
+        ? `Surgery flagged · ${surgery.procedure}`
+        : "Surgery flag cleared"
+    );
+  };
+
+  const handleVoiceReply = async (
+    caseId: string,
+    payload: {
+      text: string;
+      audioDataUrl?: string;
+      durationSec: number;
+      engine: string;
+    }
+  ) => {
+    const messageRes = await fetch(`/api/cases/${caseId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "add_patient_message",
+        sender: "doctor",
+        text: payload.text,
+        audioDataUrl: payload.audioDataUrl,
+        durationSec: payload.durationSec,
+        transcriptionEngine: payload.engine,
+        language: cases.find((item) => item.id === caseId)?.preferredLanguage,
+      }),
+    });
+    const messageData = await messageRes.json();
+    if (!messageRes.ok) {
+      throw new Error(messageData.error || "Could not save the voice reply");
+    }
+    updateCaseInState(messageData.patientCase);
+    setDictations((prev) => ({ ...prev, [caseId]: payload.text }));
+    setSelectedCaseId(caseId);
+    setMobileView("case");
+
+    setIsOrganizing(true);
+    setReviewOpen(true);
+    try {
+      const res = await fetch("/api/structure", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          caseId,
+          rawDictation: payload.text,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Structuring failed");
+      updateCaseInState(data.patientCase);
+      setActiveVisit(data.visit);
+      structuredEditedRef.current = false;
+      showToast("Voice reply saved, structured, and sorted");
+    } catch (err) {
+      setReviewOpen(false);
+      showToast(
+        err instanceof Error
+          ? `${err.message} The voice note is still saved on the case.`
+          : "Voice note saved. Structure it from the box below."
+      );
+      throw err;
+    } finally {
+      setIsOrganizing(false);
+    }
   };
 
   const greetingHour = new Date().getHours();
@@ -543,6 +676,32 @@ export function DoctorInbox({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <div className="hidden sm:flex items-center rounded-xl bg-slate-100 dark:bg-slate-900 p-1">
+              <button
+                type="button"
+                aria-pressed={studioView === "inbox"}
+                onClick={() => setStudioView("inbox")}
+                className={`btn-tactile min-h-9 px-3 rounded-lg text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] ${
+                  studioView === "inbox"
+                    ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs"
+                    : "text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                Inbox
+              </button>
+              <button
+                type="button"
+                aria-pressed={studioView === "board"}
+                onClick={() => setStudioView("board")}
+                className={`btn-tactile min-h-9 px-3 rounded-lg text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] ${
+                  studioView === "board"
+                    ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs"
+                    : "text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                Clinical board
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => setNewCaseOpen(true)}
@@ -567,7 +726,40 @@ export function DoctorInbox({
         </div>
       </header>
 
-      {/* Main Split Workspace */}
+      <SurgeryStrip notices={notices} onOpen={openCaseById} />
+
+      <div className="sm:hidden px-3 pt-2 bg-[#F1F5F9] dark:bg-[#090E17]">
+        <div className="flex rounded-xl bg-slate-200/80 dark:bg-slate-900 p-1">
+          <button
+            type="button"
+            aria-pressed={studioView === "inbox"}
+            onClick={() => setStudioView("inbox")}
+            className={`btn-tactile min-h-10 flex-1 rounded-lg text-xs font-semibold ${
+              studioView === "inbox"
+                ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50"
+                : "text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Inbox
+          </button>
+          <button
+            type="button"
+            aria-pressed={studioView === "board"}
+            onClick={() => setStudioView("board")}
+            className={`btn-tactile min-h-10 flex-1 rounded-lg text-xs font-semibold ${
+              studioView === "board"
+                ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50"
+                : "text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Clinical board
+          </button>
+        </div>
+      </div>
+
+      {studioView === "board" ? (
+        <ClinicalBoard cases={cases} onOpenCase={openCaseById} />
+      ) : (
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
         {/* Left Pane: Patient Queue */}
         <aside
@@ -653,12 +845,15 @@ export function DoctorInbox({
                 ).length;
                 const isFirstWaiting = c.id === firstWaitingId;
 
+                const surgery = Boolean(c.surgery?.scheduledAt);
                 return (
                   <div
                     key={c.id}
                     style={{ "--stagger": idx } as React.CSSProperties}
-                    className={`animate-tile-stagger tile-card tile-interactive rounded-2xl ${
-                      selected ? "tile-selected" : ""
+                    className={`animate-tile-stagger tile-interactive rounded-2xl ${
+                      surgery
+                        ? "bg-red-50 dark:bg-red-950/40 ring-2 ring-[#DC2626]"
+                        : `tile-card ${selected ? "tile-selected" : ""}`
                     }`}
                   >
                     <button
@@ -700,6 +895,12 @@ export function DoctorInbox({
                               {formatTimeAgo(c.lastActivityAt)}
                             </span>
                           </div>
+
+                          {surgery && c.surgery && (
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-[#DC2626] dark:text-red-300">
+                              Surgery · {formatSurgeryWhen(c.surgery.scheduledAt)} · {c.surgery.theatre}
+                            </p>
+                          )}
 
                           <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
                             {c.lastPreview}
@@ -826,6 +1027,15 @@ export function DoctorInbox({
               onBackMobile={() => setMobileView("inbox")}
               dictationInputRef={dictationInputRef}
               wisprFlowConfigured={wisprFlowConfigured}
+              onCommitVoiceReply={(payload) =>
+                handleVoiceReply(selectedCase.id, payload)
+              }
+              onToggleActionItem={(actionItemId) =>
+                handleToggleActionItem(selectedCase.id, actionItemId)
+              }
+              onScheduleSurgery={(surgery) =>
+                handleScheduleSurgery(selectedCase.id, surgery)
+              }
             />
           ) : (
             <div className="flex-1 flex items-center justify-center p-8 text-center">
@@ -856,6 +1066,7 @@ export function DoctorInbox({
           onApproveAndSend={handleApproveAndSend}
         />
       </div>
+      )}
 
       {/* Modals */}
       <RecordConsultationModal
@@ -868,6 +1079,11 @@ export function DoctorInbox({
         }}
         onSaveConsultation={async (payload) => {
           if (consultCaseId) await handleSaveConsultation(consultCaseId, payload);
+        }}
+        surgeryNotices={notices}
+        onOpenSurgeryCase={(caseId) => {
+          setConsultCaseId(null);
+          openCaseById(caseId);
         }}
       />
 

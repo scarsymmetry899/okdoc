@@ -142,7 +142,7 @@ export function StructuredReviewPanel({
   return (
     <aside
       aria-label="AI Structured Review"
-      className="animate-sheet-in lg:animate-none fixed inset-x-0 bottom-0 top-10 z-40 lg:static lg:inset-auto lg:w-[440px] xl:w-[490px] lg:h-full shrink-0 flex flex-col rounded-t-2xl lg:rounded-none border-t lg:border-t-0 lg:border-l border-slate-200/80 dark:border-slate-800 bg-[#F8FAFC] dark:bg-[#0B111D] shadow-float lg:shadow-none overscroll-contain"
+      className="animate-sheet-in lg:animate-none fixed inset-x-0 bottom-0 top-10 z-40 lg:static lg:inset-auto lg:w-[440px] xl:w-[490px] lg:h-full lg:min-h-0 lg:overflow-hidden shrink-0 flex flex-col rounded-t-2xl lg:rounded-none border-t lg:border-t-0 lg:border-l border-slate-200/80 dark:border-slate-800 bg-[#F8FAFC] dark:bg-[#0B111D] shadow-float lg:shadow-none overscroll-contain"
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-200/70 dark:border-slate-800 bg-white dark:bg-[#101827] rounded-t-2xl lg:rounded-none">
@@ -291,6 +291,21 @@ export function StructuredReviewPanel({
                 onChange={(e) => updateField("diagnosis", e.target.value)}
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 p-3 text-base sm:text-sm font-medium leading-relaxed text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
               />
+              <label
+                htmlFor="review-doctor-comment"
+                className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-3 mb-1.5"
+              >
+                Doctor comment
+              </label>
+              <textarea
+                id="review-doctor-comment"
+                rows={2}
+                aria-label="Doctor comment"
+                value={visit.structured.doctorComment || ""}
+                onChange={(e) => updateField("doctorComment", e.target.value)}
+                placeholder="Internal note for the ward team. Patients do not see this."
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 p-3 text-base sm:text-sm leading-relaxed text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC]"
+              />
             </section>
 
             {/* Medicines */}
@@ -416,30 +431,34 @@ export function StructuredReviewPanel({
                         ).map(({ slot, label }) => {
                           const enabled = med.timing[slot];
                           return (
-                            <button
+                            <label
                               key={slot}
-                              type="button"
-                              aria-pressed={enabled}
-                              onClick={() => {
-                                const nextTiming = {
-                                  ...med.timing,
-                                  [slot]: !enabled,
-                                };
-                                const code = `${nextTiming.morning ? 1 : 0}-${nextTiming.afternoon ? 1 : 0}-${nextTiming.night ? 1 : 0}`;
-                                updateMedicine(med.id, {
-                                  frequencyCode:
-                                    code === "0-0-0" ? "SOS" : code,
-                                  timing: nextTiming,
-                                });
-                              }}
-                              className={`btn-tactile min-h-8 px-2.5 rounded-lg text-xs font-semibold border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] ${
+                              className={`btn-tactile min-h-8 px-2.5 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer focus-within:ring-2 focus-within:ring-[#0052CC] ${
                                 enabled
                                   ? "bg-[#0052CC] border-[#0052CC] text-white"
                                   : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
                               }`}
                             >
+                              <input
+                                type="checkbox"
+                                className="h-3.5 w-3.5 accent-white"
+                                checked={enabled}
+                                aria-label={`${label} dose`}
+                                onChange={() => {
+                                  const nextTiming = {
+                                    ...med.timing,
+                                    [slot]: !enabled,
+                                  };
+                                  const code = `${nextTiming.morning ? 1 : 0}-${nextTiming.afternoon ? 1 : 0}-${nextTiming.night ? 1 : 0}`;
+                                  updateMedicine(med.id, {
+                                    frequencyCode:
+                                      code === "0-0-0" ? "SOS" : code,
+                                    timing: nextTiming,
+                                  });
+                                }}
+                              />
                               {label}
-                            </button>
+                            </label>
                           );
                         })}
                       </div>

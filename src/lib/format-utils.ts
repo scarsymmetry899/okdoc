@@ -263,6 +263,7 @@ export function parseFollowUpDate(
   }
 
   // 3. Relative durations: "72 hours", "after 6 weeks", "in 5 days", "2 months", "tomorrow", "today"
+  let usedRelativeHours = false;
   if (!dateMatched) {
     const relHour = text.match(/\b(\d+)\s*(?:hours?|hrs?|hr)\b/i);
     const relWeek = text.match(/\b(\d+)\s*(?:weeks?|wks?)\b/i);
@@ -277,6 +278,7 @@ export function parseFollowUpDate(
     } else if (relHour) {
       target = new Date(base.getTime() + Number(relHour[1]) * 60 * 60 * 1000);
       dateMatched = true;
+      usedRelativeHours = true;
     } else if (relWeek) {
       target = new Date(
         base.getTime() + Number(relWeek[1]) * 7 * 24 * 60 * 60 * 1000
@@ -316,8 +318,13 @@ export function parseFollowUpDate(
     }
   }
 
-  // Extract explicit clock time (e.g. "6:00 PM", "10:30 AM") or default to 10:00 AM
+  // Extract explicit clock time (e.g. "6:00 PM", "10:30 AM") or default to 10:00 AM.
+  // A relative hour offset such as "Review in 72 hours" already carries the visit clock.
+  // Overwriting it with 10:00 AM drops the time the doctor actually meant.
   const timeMatch = text.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
+  if (usedRelativeHours && !timeMatch) {
+    return target;
+  }
   let hour = 10;
   let minute = 0;
   if (timeMatch) {

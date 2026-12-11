@@ -71,6 +71,8 @@ export interface StructuredClinicalNote {
   redFlags: string[];
   lowConfidenceFields: string[];
   doctorApproved: boolean;
+  /** Internal clinician comment. Stripped from the public care view. */
+  doctorComment?: string;
   summaries: Record<Language, LocalizedSummary>;
 }
 
@@ -96,6 +98,7 @@ export interface VisitNote {
   dispatchHistory: DispatchRecord[];
   aiEngine?: "gemini" | "demo";
   supersedesVisitId?: string;
+  documentKind?: ClinicalDocumentKind;
 }
 
 export type TestCategory =
@@ -107,6 +110,35 @@ export type TestCategory =
   | "imaging_xray"
   | "wound_photo"
   | "other";
+
+/** How a note or report is grouped on the clinical board. */
+export type ClinicalDocumentKind =
+  | "lab_report"
+  | "discharge_summary"
+  | "opd_note"
+  | "imaging_note";
+
+export interface LabValue {
+  name: string;
+  value: string;
+  unit: string;
+  abnormal: boolean;
+}
+
+export interface SurgerySchedule {
+  procedure: string;
+  scheduledAt: string;
+  theatre: string;
+}
+
+export interface CaseActionItem {
+  id: string;
+  label: string;
+  done: boolean;
+  createdAt: string;
+  completedAt?: string;
+  sourceVisitId?: string;
+}
 
 export interface PatientAttachment {
   id: string;
@@ -122,6 +154,9 @@ export interface PatientAttachment {
   summaryTag?: string;
   highlights?: string[];
   aiInsights?: string;
+  documentKind?: ClinicalDocumentKind;
+  demoExample?: boolean;
+  labValues?: LabValue[];
 }
 
 export interface PatientMessage {
@@ -179,6 +214,10 @@ export interface PatientCase {
   attachments: PatientAttachment[];
   messages: PatientMessage[];
   visits: VisitNote[];
+  /** Invented sample patient. Shown with an Example badge. */
+  demoExample?: boolean;
+  surgery?: SurgerySchedule | null;
+  actionItems?: CaseActionItem[];
 }
 
 export const LANGUAGE_LABELS: Record<

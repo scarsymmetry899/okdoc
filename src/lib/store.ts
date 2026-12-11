@@ -67,7 +67,8 @@ export function isDemoSeedCaseId(id?: string | null): boolean {
   return (
     id === "case-ramesh-kumar" ||
     id === "case-lakshmi-devi" ||
-    id === "case-ananya-sharma"
+    id === "case-ananya-sharma" ||
+    Boolean(id && id.startsWith("case-demo-"))
   );
 }
 
@@ -129,10 +130,9 @@ async function getMongoCollection() {
 }
 
 async function readLocalCases(): Promise<PatientCase[]> {
-  if (globalForStore.__okdocMemoryCases) {
-    return globalForStore.__okdocMemoryCases;
-  }
-
+  // Prefer the JSON file. Next.js can serve the page and the API from
+  // different workers, and a worker-local memory cache would hide a save
+  // that another worker already wrote to disk.
   try {
     const raw = await fs.readFile(DATA_FILE, "utf-8");
     const parsed = JSON.parse(raw) as PatientCase[];
@@ -141,7 +141,11 @@ async function readLocalCases(): Promise<PatientCase[]> {
       return parsed;
     }
   } catch {
-    // File does not exist yet or read-only FS
+    // File does not exist yet or the filesystem is read-only.
+  }
+
+  if (globalForStore.__okdocMemoryCases?.length) {
+    return globalForStore.__okdocMemoryCases;
   }
 
   const seeded = createSeedCases();

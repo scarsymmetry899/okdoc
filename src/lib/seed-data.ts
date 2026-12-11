@@ -1,3 +1,4 @@
+import { createDemoBoardCases } from "./demo-board-seed";
 import {
   SAMPLE_LAB_ANANYA_SVG,
   SAMPLE_LAB_LAKSHMI_SVG,
@@ -17,7 +18,7 @@ export function createSeedCases(): PatientCase[] {
   const daysAgo = (d: number) =>
     new Date(now - d * 24 * 60 * 60 * 1000).toISOString();
 
-  return [
+  const seeded: PatientCase[] = [
     {
       id: "case-ramesh-kumar",
       shareToken: "ramesh-kumar-4f8b2a9c1e6d",
@@ -761,4 +762,5 @@ export function createSeedCases(): PatientCase[] {
       ],
     },
   ];
+  return [...seeded, ...createDemoBoardCases()];
 }

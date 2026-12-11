@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { blobTo16kHzWavBase64 } from "@/lib/audio-recorder";
+import { SurgeryNotice } from "@/lib/clinical-sort";
 import { getInitials, parseVitalsChips } from "@/lib/format-utils";
 import {
   ConsultationSessionRecord,
@@ -27,6 +28,7 @@ import {
   PatientPreConsultBrief,
 } from "@/lib/types";
 import { UploadAttachmentModal } from "./AttachmentModal";
+import { SurgeryStrip } from "./SurgeryStrip";
 
 export function RecordConsultationModal({
   open,
@@ -34,6 +36,8 @@ export function RecordConsultationModal({
   onClose,
   onAddAttachment,
   onSaveConsultation,
+  surgeryNotices = [],
+  onOpenSurgeryCase,
 }: {
   open: boolean;
   patientCase: PatientCase | null;
@@ -44,6 +48,8 @@ export function RecordConsultationModal({
     session: ConsultationSessionRecord;
     structureImmediately: boolean;
   }) => Promise<void>;
+  surgeryNotices?: SurgeryNotice[];
+  onOpenSurgeryCase?: (caseId: string) => void;
 }) {
   const [vitals, setVitals] = useState(
     () => patientCase?.patientBrief?.vitalsSummary || ""
@@ -313,6 +319,11 @@ export function RecordConsultationModal({
         className="animate-modal-in w-full sm:max-w-4xl max-h-[94vh] flex flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl bg-[#F1F5F9] dark:bg-[#090E17] ring-1 ring-slate-900/10 dark:ring-white/10 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
+        <SurgeryStrip
+          notices={surgeryNotices}
+          onOpen={onOpenSurgeryCase}
+          compact
+        />
         {/* Consult Studio Top Header */}
         <div className="px-5 sm:px-6 py-4 bg-white dark:bg-[#101827] border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3.5 min-w-0">
@@ -467,8 +478,9 @@ export function RecordConsultationModal({
                         <button
                           key={att.id}
                           type="button"
+                          role="checkbox"
+                          aria-checked={checked}
                           onClick={() => handleToggleReport(att.id)}
-                          aria-pressed={checked}
                           className={`btn-tactile w-full min-h-12 text-left rounded-xl p-2.5 flex items-center gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0052CC] ${
                             checked
                               ? "bg-[#F4F8FF] dark:bg-blue-950/40 ring-1 ring-[#0052CC]/60"

@@ -364,6 +364,54 @@ export function localizeClinicPhrase(text: string, lang: Language): string {
     .replace(/\brepeat\b/gi, "మళ్ళీ");
 }
 
+const CLINICAL_PHRASES: Record<"hi" | "te", [RegExp, string][]> = {
+  hi: [
+    [/acute appendicitis — emergency theatre/i, "तीव्र अपेंडिसाइटिस — तुरंत ऑपरेशन थिएटर"],
+    [/fit for discharge — post-procedure recovery/i, "डिस्चार्ज के लिए तैयार — प्रक्रिया के बाद रिकवरी"],
+    [/imaging review — lungs clear/i, "इमेजिंग समीक्षा — फेफड़े साफ"],
+    [/essential hypertension — medication & lifestyle review/i, "उच्च रक्तचाप — दवा और दिनचर्या की समीक्षा"],
+    [/acute migraine \/ tension headache/i, "तीव्र माइग्रेन / तनाव सिरदर्द"],
+    [/cbc within expected range/i, "सीबीसी सामान्य सीमा में"],
+    [/nil by mouth\.? shift to theatre\.?/i, "ऑपरेशन से पहले कुछ न खाएं-पिएं। थिएटर शिफ्ट करें।"],
+    [/keep the dressing dry and review the wound in opd/i, "पट्टी सूखी रखें और घाव ओपीडी में दिखाएं"],
+    [/rest in a quiet, dark room during headache episodes and stay hydrated/i, "सिरदर्द में शांत अंधेरे कमरे में आराम करें और पानी पीते रहें"],
+    [/avoid skipped meals and bright screen triggers/i, "भूखे रहना और तेज स्क्रीन से बचें"],
+    [/reduce dietary salt intake \(<5 g\/day\) and take brisk 30-min daily walk/i, "नमक दिन में 5 ग्राम से कम रखें और 30 मिनट तेज चलें"],
+    [/maintain a home morning & evening bp log/i, "घर पर सुबह और शाम बीपी नोट करें"],
+    [/repeat chest x-ray only if breathlessness returns/i, "सांस फूलने पर ही छाती का एक्स-रे दोहराएं"],
+  ],
+  te: [
+    [/acute appendicitis — emergency theatre/i, "తీవ్రమైన అపెండిసైటిస్ — వెంటనే ఆపరేషన్ థియేటర్"],
+    [/fit for discharge — post-procedure recovery/i, "డిశ్చార్జ్‌కు సిద్ధం — ప్రక్రియ తర్వాత కోలుకుంటున్నారు"],
+    [/imaging review — lungs clear/i, "ఇమేజింగ్ సమీక్ష — ఊపిరితిత్తులు స్పష్టం"],
+    [/essential hypertension — medication & lifestyle review/i, "అధిక రక్తపోటు — మందు మరియు జీవనశైలి సమీక్ష"],
+    [/acute migraine \/ tension headache/i, "తీవ్రమైన మైగ్రేన్ / టెన్షన్ తలనొప్పి"],
+    [/cbc within expected range/i, "సీబీసీ సాధారణ పరిధిలో ఉంది"],
+    [/nil by mouth\.? shift to theatre\.?/i, "ఆపరేషన్‌కు ముందు ఏమీ తినకండి, తాగకండి. థియేటర్‌కు తరలించండి."],
+    [/keep the dressing dry and review the wound in opd/i, "డ్రెస్సింగ్ పొడిగా ఉంచి గాయాన్ని ఓపీడీలో చూపించండి"],
+    [/rest in a quiet, dark room during headache episodes and stay hydrated/i, "తలనొప్పి వచ్చినప్పుడు నిశ్శబ్దమైన చీకటి గదిలో విశ్రాంతి తీసుకుని నీళ్ళు తాగండి"],
+    [/avoid skipped meals and bright screen triggers/i, "భోజనం వదలకండి, ప్రకాశవంతమైన స్క్రీన్ నుంచి దూరంగా ఉండండి"],
+    [/reduce dietary salt intake \(<5 g\/day\) and take brisk 30-min daily walk/i, "ఉప్పు రోజుకు 5 గ్రాముల కంటే తక్కువ ఉంచి 30 నిమిషాలు వేగంగా నడవండి"],
+    [/maintain a home morning & evening bp log/i, "ఇంట్లో ఉదయం మరియు సాయంత్రం బీపీ రాసుకోండి"],
+    [/repeat chest x-ray only if breathlessness returns/i, "శ్వాస ఇబ్బంది వస్తేనే ఛాతీ ఎక్స్-రే మళ్ళీ తీయండి"],
+  ],
+};
+
+export function localizeClinicalText(text: string, lang: Language): string {
+  const raw = (text || "").trim();
+  if (!raw || lang === "en") return raw;
+  if (lang === "hi" && /[\u0900-\u097F]/.test(raw) && !/[A-Za-z]{4,}/.test(raw)) {
+    return raw;
+  }
+  if (lang === "te" && /[\u0C00-\u0C7F]/.test(raw) && !/[A-Za-z]{4,}/.test(raw)) {
+    return raw;
+  }
+  for (const [pattern, replacement] of CLINICAL_PHRASES[lang]) {
+    if (pattern.test(raw)) return replacement;
+  }
+  return localizeClinicPhrase(raw, lang);
+}
+
 function buildMedicineGuide(
   medicines: MedicineItem[],
   lang: Language
@@ -1232,7 +1280,7 @@ function parseDemoDictation(
     }
   }
 
-  if (medicines.length === 0) {
+  if (medicines.length === 0 && !/no (?:new )?medicines|nil medications/i.test(raw)) {
     medicines.push({
       id: `med-demo-${Date.now()}-0`,
       name: "Review prescribed medication from dictation",
@@ -1251,7 +1299,35 @@ function parseDemoDictation(
   let diagnosis = "Clinical review — verify impression";
   let followUpDate = "Review in 5–7 days";
 
-  if (lower.includes("ulcer") || lower.includes("hba1c") || lower.includes("ghav")) {
+  if (/appendic|emergency theatre|nil by mouth/.test(lower)) {
+    chiefComplaint =
+      raw.split(/[.।]/)[0]?.trim() ||
+      "Acute right iliac fossa pain — emergency surgical review";
+    diagnosis = "Acute appendicitis — emergency theatre";
+    nextSteps.push("Nil by mouth. Shift to theatre.");
+    redFlags.push("Sudden rigid abdomen, fainting, or high fever before theatre");
+    followUpDate = "Immediate — operating theatre";
+  } else if (/discharge summary|fit for discharge|ready for discharge/.test(lower)) {
+    chiefComplaint =
+      raw.split(/[.।]/)[0]?.trim() || "Post-procedure recovery, fit for discharge";
+    diagnosis = "Fit for discharge — post-procedure recovery";
+    nextSteps.push("Keep the dressing dry and review the wound in OPD");
+    redFlags.push("Fever, jaundice, vomiting, or severe abdominal pain after discharge");
+    followUpDate = "Review in 7 days (OPD 10:00 AM – 1:30 PM)";
+  } else if (/imaging note|chest x-ray|x-ray pa/.test(lower)) {
+    chiefComplaint =
+      raw.split(/[.।]/)[0]?.trim() || "Imaging review of chest radiograph";
+    diagnosis = "Imaging review — lungs clear";
+    nextSteps.push("Repeat chest X-ray only if breathlessness returns");
+    redFlags.push("Breathlessness at rest, chest pain, or coughing blood");
+    followUpDate = "Review in 7 days if cough persists";
+  } else if (/^\s*lab report\b|cbc within|entered lab values/.test(lower)) {
+    chiefComplaint = raw.split(/[.।]/)[0]?.trim() || "Laboratory report for clinical correlation";
+    diagnosis = "CBC within expected range";
+    nextSteps.push("Correlate the report with symptoms; no new medicine from this lab sheet");
+    redFlags.push("Bleeding, high fever, or sudden weakness");
+    followUpDate = "Routine OPD if symptoms change";
+  } else if (lower.includes("ulcer") || lower.includes("hba1c") || lower.includes("ghav")) {
     chiefComplaint = "Diabetic foot ulcer Day 5 review with HbA1c 8.4% & FBS 164 mg/dL";
     diagnosis = "Type 2 Diabetes Mellitus (sub-optimal control) with healing right foot ulcer";
     nextSteps.push(
@@ -1360,7 +1436,7 @@ function parseDemoDictation(
         language: "en",
         greeting: `Hello ${firstName},`,
         summaryText: `${diagnosis}. Follow your updated medicine timings carefully and check the care steps below.`,
-        careInstructions: nextSteps,
+        careInstructions: nextSteps.map((step) => localizeClinicalText(step, "en")),
         medicineGuide: buildMedicineGuide(safetyAudit.medicines, "en"),
         followUpNote: `Next follow-up: ${resolvedFollowUp}`,
         redFlagsTitle: "Go to hospital immediately if:",
@@ -1374,7 +1450,7 @@ function parseDemoDictation(
       hi: {
         language: "hi",
         greeting: `नमस्ते ${firstName} जी,`,
-        summaryText: `आपकी जांच के अनुसार: ${diagnosis}। नीचे दिए गए समय के अनुसार दवाइयां लें और देखभाल के निर्देशों का पालन करें।`,
+        summaryText: `आपकी जांच के अनुसार: ${localizeClinicalText(diagnosis, "hi")}। नीचे दिए गए समय के अनुसार दवाइयां लें और देखभाल के निर्देशों का पालन करें।`,
         careInstructions: nextSteps.map((s) =>
           s.includes("saline") || s.includes("dressing")
             ? "रोज़ नॉर्मल सलाइन और बीटाडीन से साफ़ ड्रेसिंग करें, और ढीली/नरम चप्पल पहनें।"
@@ -1382,7 +1458,7 @@ function parseDemoDictation(
             ? "थायरॉयड की गोली लेने के 45 मिनट बाद ही चाय या नाश्ता करें।"
             : s.includes("hydration") || s.includes("ORS")
             ? "दिन भर ORS, नारियल पानी और हल्का घर का बना पौष्टिक भोजन लें।"
-            : s
+            : localizeClinicalText(s, "hi")
         ),
         medicineGuide: buildMedicineGuide(safetyAudit.medicines, "hi"),
         followUpNote: localizeClinicPhrase(`अगली जांच: ${resolvedFollowUp}`, "hi"),
@@ -1391,7 +1467,7 @@ function parseDemoDictation(
           "तेज़ बुखार, सांस लेने में तकलीफ़, या लक्षण बढ़ें",
           ...(redFlags.length > 0 ? [redFlags[0]] : []),
         ],
-        localizedDiagnosis: diagnosis,
+        localizedDiagnosis: localizeClinicalText(diagnosis, "hi"),
         localizedFollowUp: localizeClinicPhrase(resolvedFollowUp, "hi"),
         localizedTimings: localizeClinicPhrase(patient.availableTimings, "hi"),
         localizedTestsOrdered: testsOrdered.map((t) => localizeClinicPhrase(t, "hi")),
@@ -1400,7 +1476,7 @@ function parseDemoDictation(
       te: {
         language: "te",
         greeting: `నమస్కారం ${firstName} గారు,`,
-        summaryText: `మీ రిపోర్టుల ప్రకారం: ${diagnosis}. కింద ఇచ్చిన సమయాల్లో మందులు వేసుకుని జాగ్రత్తలు పాటించండి.`,
+        summaryText: `మీ రిపోర్టుల ప్రకారం: ${localizeClinicalText(diagnosis, "te")}. కింద ఇచ్చిన సమయాల్లో మందులు వేసుకుని జాగ్రత్తలు పాటించండి.`,
         careInstructions: nextSteps.map((s) =>
           s.includes("Thyronorm")
             ? "ఉదయం ఖాళీ కడుపుతో Thyronorm వేసుకుని 45 నిమిషాల తర్వాత టిఫిన్ చేయండి."
@@ -1408,7 +1484,7 @@ function parseDemoDictation(
             ? "రోజుకు రెండుసార్లు వేడి నీటి ఆవిరి పట్టండి."
             : s.includes("dressing")
             ? "రోజూ శుభ్రంగా డ్రెస్సింగ్ చేయండి మరియు మెత్తటి చెప్పులు వాడండి."
-            : s
+            : localizeClinicalText(s, "te")
         ),
         medicineGuide: buildMedicineGuide(safetyAudit.medicines, "te"),
         followUpNote: localizeClinicPhrase(`తదుపరి పరీక్ష: ${resolvedFollowUp}`, "te"),
@@ -1417,7 +1493,7 @@ function parseDemoDictation(
           "తీవ్రమైన జ్వరం, శ్వాస తీసుకోవడంలో ఇబ్బంది లేదా లక్షణాలు పెరిగితే",
           ...(redFlags.length > 0 ? [redFlags[0]] : []),
         ],
-        localizedDiagnosis: diagnosis,
+        localizedDiagnosis: localizeClinicalText(diagnosis, "te"),
         localizedFollowUp: localizeClinicPhrase(resolvedFollowUp, "te"),
         localizedTimings: localizeClinicPhrase(patient.availableTimings, "te"),
         localizedTestsOrdered: testsOrdered.map((t) => localizeClinicPhrase(t, "te")),
@@ -1427,6 +1503,14 @@ function parseDemoDictation(
   };
 
   return structured;
+}
+
+/** Deterministic structuring used when Gemini is unset, and for example-board seeds. */
+export function structureWithDemoParser(
+  rawDictation: string,
+  patient: PatientCase
+): StructuredClinicalNote {
+  return parseDemoDictation(rawDictation, patient);
 }
 
 export function formatPatientDispatchMessage(
